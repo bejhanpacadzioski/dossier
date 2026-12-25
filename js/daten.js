@@ -1,0 +1,83 @@
+// Verbindung zu Supabase. Die Demo (demo.js) bietet dieselben Funktionen mit Beispieldaten.
+const { url, key } = window.DOSSIER;
+
+export const DOK_FELDER = "id,erstellt_von,titel,absender,typ,kategorie,datum,betrag,waehrung,nummer,zusammenfassung,tags,personen,immobilien,vertrag_id,vertrag_vorschlag,steuerjahr,extras,original_ort,original_noetig,notiz,status,unsicher,hinweis,sichtbarkeit,seiten,bytes,herkunft,datei_pfad,geloescht_am,erstellt_am,geaendert_am";
+const FELDER = { dokumente: DOK_FELDER };
+
+const deutsch = (f) => {
+  const t = f?.message || String(f);
+  if (/Invalid login credentials/i.test(t)) return "E-Mail oder Passwort stimmt nicht.";
+  if (/Failed to fetch|NetworkError|Load failed/i.test(t)) return "Keine Verbindung. Prüfe das Internet und versuche es nochmals.";
+  if (/row-level security|permission denied/i.test(t)) return "Dafür hat dein Konto keine Berechtigung.";
+  if (/at least (\d+) characters/i.test(t)) return `Das Passwort braucht mindestens ${/at least (\d+)/i.exec(t)[1]} Zeichen.`;
+  if (/exceeded the maximum allowed size|too large/i.test(t)) return "Die Datei ist zu gross (höchstens 50 MB pro Dokument).";
+  return t;
+};
+const pruefe = ({ data, error }) => { if (error) throw new Error(deutsch(error)); return data; };
+
+export function supabaseDaten() {
+  const sb = window.supabase.createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
+  const eimer = () => sb.storage.from("dokumente");
+
+  async function alles(tabelle, felder = "*", ordnung = "id") {
+    const zeilen = [];
+    for (let ab = 0; ; ab += 1000) {
+      const teil = pruefe(await sb.from(tabelle).select(felder).order(ordnung).range(ab, ab + 999));
+      zeilen.push(...teil);
+      if (teil.length < 1000) return zeilen;
+    }
+  }
+
+  return {
+    demo: false,
+    async sitzung() { const { data } = await sb.auth.getSession(); return data.session?.user ?? null; },
+    async anmelden(email, passwort) { return pruefe(await sb.auth.signInWithPassword({ email, password: passwort })).user; },
+    async abmelden() { await sb.auth.signOut({ scope: "local" }); },
+    async passwort(neu) { pruefe(await sb.auth.updateUser({ password: neu })); },
+    async einrichten(name) { return pruefe(await sb.rpc("haushalt_einrichten", { haushalt_name: name })); },
+
+    async laden() {
+      const seit = new Date(); seit.setDate(1); seit.setHours(0, 0, 0, 0);
+      const [haushalte, mitglieder, personen, immobilien, spalten, vertraege, dokumente, fristen, ansichten, nutzung] = await Promise.all([
+        alles("haushalte"), alles("mitglieder", "*", "erstellt_am"), alles("personen", "*", "reihenfolge"), alles("immobilien", "*", "reihenfolge"),
+        alles("spalten", "*", "reihenfolge"), alles("vertraege"), alles("dokumente", DOK_FELDER), alles("fristen"), alles("ansichten", "*", "erstellt_am"),
+        sb.from("ki_nutzung").select("kosten_usd,aktion").gte("zeit", seit.toISOString()).limit(1000).then(pruefe),
+      ]);
+      return { haushalt: haushalte[0] ?? null, mitglieder, personen, immobilien, spalten, vertraege, dokumente, fristen, ansichten, nutzung };
+    },
+    async einfuegen(tabelle, zeile) { return pruefe(await sb.from(tabelle).insert(zeile).select(FELDER[tabelle] ?? "*").single()); },
+    async aendern(tabelle, id, werte, schluessel = "id") {
+      const z = pruefe(await sb.from(tabelle).update(werte).eq(schluessel, id).select(FELDER[tabelle] ?? "*"));
+      if (!z.length) throw new Error("Dafür hat dein Konto keine Berechtigung.");
+      return z[0];
+    },
+    async loeschen(tabelle, id) { pruefe(await sb.from(tabelle).delete().eq("id", id)); },
+    async holen(tabelle, id) { return pruefe(await sb.from(tabelle).select(FELDER[tabelle] ?? "*").eq("id", id).maybeSingle()); },
+    async fristenZu(dokId) { return pruefe(await sb.from("fristen").select("*").eq("dokument_id", dokId)); },
+    async importFinden(sha) { return pruefe(await sb.from("importe").select("*").eq("sha256", sha).maybeSingle()); },
+    async volltext(id) { return pruefe(await sb.from("dokumente").select("volltext").eq("id", id).single()).volltext; },
+    async suchen(suche) { return pruefe(await sb.rpc("dokumente_suchen", { suche })); },
+
+    async dateiLaden(pfad) { return (pruefe(await eimer().download(pfad))).arrayBuffer(); },
+    async dateiSpeichern(pfad, bytes, ersetzen = false) {
+      const inhalt = new Blob([bytes], { type: "application/pdf" });
+      pruefe(ersetzen ? await eimer().update(pfad, inhalt, { contentType: "application/pdf", cacheControl: "0" })
+        : await eimer().upload(pfad, inhalt, { contentType: "application/pdf", cacheControl: "0" }));
+    },
+    async dateienLoeschen(pfade) { if (pfade.length) pruefe(await eimer().remove(pfade)); },
+
+    async ki(aktion, daten = {}) {
+      const { data: { session } } = await sb.auth.getSession();
+      let r;
+      try {
+        r = await fetch(`${url}/functions/v1/dossier`, {
+          method: "POST", headers: { Authorization: `Bearer ${session?.access_token}`, apikey: key, "Content-Type": "application/json" },
+          body: JSON.stringify({ aktion, ...daten }),
+        });
+      } catch (f) { throw new Error(deutsch(f)); }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.fehler || (r.status === 504 || r.status === 546 ? "Die Analyse hat zu lange gedauert. Versuche es nochmals." : `Die KI-Funktion antwortet nicht (${r.status}).`));
+      return d;
+    },
+  };
+}
