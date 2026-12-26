@@ -119,7 +119,9 @@ function ki(app) {
 function konto(app) {
   const a = h("input", { type: "password", autocomplete: "new-password" }), b = h("input", { type: "password", autocomplete: "new-password" });
   return [h("p", {}, "Angemeldet als ", h("b", {}, app.S.ich.email)), h("h2", {}, "Passwort ändern"),
-    h("form", { class: "formular", onsubmit: async (e) => { e.preventDefault(); if (a.value.length < 10) return melden("Nimm mindestens 10 Zeichen."); if (a.value !== b.value) return melden("Die beiden Passwörter sind verschieden."); try { await app.daten.passwort(a.value); a.value = b.value = ""; melden("Passwort geändert"); } catch (f) { melden(f.message); } } },
+    h("form", { class: "formular", onsubmit: async (e) => { e.preventDefault(); if (a.value.length < 10) return melden("Nimm mindestens 10 Zeichen."); if (a.value !== b.value) return melden("Die beiden Passwörter sind verschieden."); try { await app.daten.passwort(a.value); a.value = b.value = ""; melden("Passwort geändert. Andere Geräte sind abgemeldet."); } catch (f) { melden(f.message); } } },
       h("input", { type: "email", autocomplete: "username", value: app.S.ich.email, hidden: true }), feld("Neues Passwort", a), feld("Nochmals", b), h("button", { class: "knopf" }, "Passwort ändern")),
-    h("h2", {}, "Abmelden"), h("button", { class: "knopf", onclick: async () => { await app.daten.abmelden(); location.hash = ""; location.reload(); } }, "Abmelden")];
+    h("h2", {}, "Abmelden"), h("p", { class: "leise" }, "Gerät verloren oder verkauft? Melde von hier aus alle anderen Geräte ab. Das gilt spätestens nach einer Stunde."),
+    h("div", { class: "reihe" }, h("button", { class: "knopf", onclick: async () => { try { await app.daten.abmelden(); } catch { /* ohne Netz trotzdem weiter */ } location.hash = ""; location.reload(); } }, "Abmelden"),
+      h("button", { class: "knopf", onclick: async () => { try { await app.daten.abmelden("others"); melden("Alle anderen Geräte sind abgemeldet"); } catch (f) { melden(f.message); } } }, "Andere Geräte abmelden"))];
 }

@@ -1,9 +1,19 @@
 // Dokumentliste mit Suche, Filtern, eigenen Spalten, Ansichten und Sammelbearbeitung
 import { h, icon, leeren, datum, zahl, mz, melden, dialog, fragen, geld } from "./hilf.js";
-import { TYPEN, marken, chips, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen } from "./app.js";
+import { TYPEN, marken, tags, chips, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen } from "./app.js";
 import { alsZip } from "./export.js";
 
-const FILTER = ["person", "immobilie", "kategorie", "typ", "jahr", "steuer", "vertrag", "status"];
+const PASST = {
+  person: (d, w) => (w === "gemeinsam" ? d.personen.length > 1 : w === "ohne" ? !d.personen.length && !d.immobilien.length : d.personen.includes(w)),
+  kategorie: (d, w) => d.kategorie === w,
+  typ: (d, w) => d.typ === w,
+  jahr: (d, w) => (d.datum || "").startsWith(w),
+  steuer: (d, w) => String(d.steuerjahr) === w,
+  status: (d, w) => (w === "original" ? d.original_noetig : w === "privat" ? d.sichtbarkeit === "privat" : w === "pruefen" ? d.status !== "abgelegt" : true),
+  vertrag: (d, w) => d.vertrag_id === w,
+  immobilie: (d, w) => d.immobilien.includes(w),
+};
+const FILTER = Object.keys(PASST);
 
 export function spaltenDef(S) {
   const text = (k) => (d) => d[k] || "";
@@ -11,7 +21,7 @@ export function spaltenDef(S) {
     { k: "titel", n: "Titel", w: text("titel"), fest: true },
     { k: "absender", n: "Absender", w: text("absender"), std: true },
     { k: "datum", n: "Datum", w: text("datum"), z: (d) => datum(d.datum), std: true },
-    { k: "typ", n: "Typ", w: text("typ"), std: true },
+    { k: "typ", n: "Typ", w: text("typ") },
     { k: "kategorie", n: "Kategorie", w: text("kategorie") },
     { k: "wer", n: "Gehört zu", w: (d) => [...d.personen, ...d.immobilien].map((i) => (S.personen.find((p) => p.id === i) || S.immobilien.find((p) => p.id === i))?.name).join(", "), z: (d) => marken(S, d), std: true },
     { k: "betrag", n: "Betrag", w: (d) => (d.betrag === null ? null : Number(d.betrag)), z: (d) => (d.betrag === null ? "" : betragKurz(d)), zahl: true, std: true },
@@ -25,13 +35,7 @@ export function spaltenDef(S) {
   ];
 }
 
-export function filtern(S, liste, f) {
-  return liste.filter((d) =>
-    (!f.person || (f.person === "gemeinsam" ? d.personen.length > 1 : f.person === "ohne" ? !d.personen.length && !d.immobilien.length : d.personen.includes(f.person)))
-    && (!f.immobilie || d.immobilien.includes(f.immobilie)) && (!f.kategorie || d.kategorie === f.kategorie) && (!f.typ || d.typ === f.typ)
-    && (!f.jahr || (d.datum || "").startsWith(f.jahr)) && (!f.steuer || String(d.steuerjahr) === f.steuer) && (!f.vertrag || d.vertrag_id === f.vertrag)
-    && (!f.status || (f.status === "original" ? d.original_noetig : f.status === "privat" ? d.sichtbarkeit === "privat" : f.status === "pruefen" ? d.status !== "abgelegt" : true)));
-}
+export const filtern = (S, liste, f) => liste.filter((d) => FILTER.every((k) => !f[k] || PASST[k](d, f[k])));
 
 const lies = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
 const merke = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* privater Modus */ } };
@@ -51,35 +55,54 @@ export function dokumente(app, _, p) {
   };
   const eingabe = h("input", { type: "search", value: q, placeholder: "In allen Dokumenten suchen", "aria-label": "In allen Dokumenten suchen", enterkeyhint: "search" });
   const aktiv = app.aktive();
-  const jahre = [...new Set(aktiv.map((d) => d.datum?.slice(0, 4)).filter(Boolean))].sort().reverse();
-  const steuerjahre = [...new Set(aktiv.map((d) => d.steuerjahr).filter(Boolean))].sort().reverse();
-  const filter = (k, name, opt) => opt.length > 0 && wahl([["", name], ...opt], f[k], (v) => app.gehe(ziel({ [k]: v })), { class: `filter ${f[k] ? "an" : ""}`, "aria-label": `Nach ${name} filtern` });
+  const einzig = (w) => [...new Set(aktiv.map(w).filter(Boolean))].map(String).sort().reverse();
+  const paare = (l) => l.map((x) => [x, x]);
+  const auswahl = {
+    person: ["Person", [...S.personen.map((x) => [x.id, x.name]), ["gemeinsam", "Gemeinsam"], ["ohne", "Ohne Zuordnung"]]],
+    kategorie: ["Kategorie", paare(S.haushalt.kategorien)],
+    typ: ["Typ", paare(TYPEN)],
+    jahr: ["Jahr", paare(einzig((d) => d.datum?.slice(0, 4)))],
+    steuer: ["Steuerjahr", paare(einzig((d) => d.steuerjahr))],
+    status: ["Status", [["pruefen", "Zu prüfen"], ["original", "Original aufbewahren"], ["privat", "Nur für mich"]]],
+    immobilie: ["Immobilie", S.immobilien.map((x) => [x.id, x.name])],
+  };
+  // Nur zeigen, was die Liste wirklich einschränkt: Werte ohne Dokument und Filter ohne Wirkung fallen weg
+  function filter(k) {
+    const [name, alle] = auswahl[k], rest = gefunden(filtern(S, aktiv, { ...f, [k]: "" }));
+    const opt = alle.map(([w, t]) => [w, t, rest.filter((d) => PASST[k](d, w)).length]).filter(([w, , n]) => n > 0 || w === f[k]);
+    if (!f[k] && !opt.some(([, , n]) => n < rest.length)) return null;
+    return wahl([["", name], ...opt.map(([w, t, n]) => [w, `${t} (${n})`])], f[k], (v) => app.gehe(ziel({ [k]: v })), { class: `filter ${f[k] ? "an" : ""}`, "aria-label": `Nach ${name} filtern` });
+  }
+  const gefunden = (l) => (treffer ? l.filter((d) => treffer.some((t) => t.id === d.id)) : l);
   const anzahl = FILTER.filter((k) => f[k]).length;
   const v = S.vertraege.find((x) => x.id === f.vertrag);
 
-  const tab = h("div", {}), fuss = h("div", {});
+  const tab = h("div", {}), fuss = h("div", {}), leiste = h("div", { class: "filterleiste", hidden: true });
   const el = h("div", { class: "dokumente" },
     kopf(korb ? "Papierkorb" : "Dokumente", !korb && app.darf() && h("a", { class: "knopf knopf-haupt nur-gross", href: "#/hinzufuegen" }, icon("plus"), "Hinzufügen")),
     !korb && h("form", { class: "suchfeld", role: "search", onsubmit: (e) => { e.preventDefault(); app.gehe(ziel({ q: eingabe.value.trim(), sort: "" })); } }, icon("suche"), eingabe, h("button", { class: "knopf" }, "Suchen")),
     !korb && S.ansichten.length > 0 && h("div", { class: "ansichten" }, S.ansichten.map((a) => h("span", { class: "ansicht" }, h("a", { href: `#/dokumente?${new URLSearchParams(a.filter)}` }, a.name),
       h("button", { class: "knopf-icon", "aria-label": `Ansicht «${a.name}» löschen`, onclick: async () => { try { await app.daten.loeschen("ansichten", a.id); app.entfernen("ansichten", a.id); app.zeichnen(); } catch (x) { melden(x.message); } } }, icon("zu"))))),
-    !korb && h("div", { class: "filterleiste" },
-      filter("person", "Person", S.personen.length ? [...S.personen.map((x) => [x.id, x.name]), S.personen.length > 1 && ["gemeinsam", "Gemeinsam"], ["ohne", "Ohne Zuordnung"]].filter(Boolean) : []),
-      filter("immobilie", "Immobilie", S.immobilien.map((x) => [x.id, x.name])),
-      filter("kategorie", "Kategorie", S.haushalt.kategorien.filter((k) => k === f.kategorie || aktiv.some((d) => d.kategorie === k))),
-      filter("typ", "Typ", TYPEN.filter((t) => t === f.typ || aktiv.some((d) => d.typ === t))),
-      filter("jahr", "Jahr", jahre), filter("steuer", "Steuerjahr", steuerjahre.map(String)),
-      filter("status", "Status", [["pruefen", "Zu prüfen"], ["original", "Original aufbewahren"], ["privat", "Nur für mich"]]),
-      v && h("span", { class: "filter an fest" }, v.name),
-      (anzahl > 0 || q) && h("a", { class: "knopf-text", href: "#/dokumente" }, "Alle anzeigen"),
-      (anzahl > 0 || q) && h("button", { class: "knopf-text", onclick: async () => {
-        const n = h("input", { required: true, placeholder: "z. B. Heizöl Dorfstrasse" });
-        await dialog("Ansicht speichern", feld("Name", n), [{ text: "Speichern", art: "knopf knopf-haupt", tun: async () => {
-          if (!n.value.trim()) return false;
-          await app.neu("ansichten", { name: n.value.trim(), filter: Object.fromEntries(p) }); app.zeichnen();
-        } }]);
-      } }, "Ansicht speichern")),
-    tab, fuss);
+    leiste, tab, fuss);
+
+  let leisteStand = "";
+  function leisteFuellen() {
+    if (korb) return;
+    const teile = [...Object.keys(auswahl).filter((k) => k !== "immobilie").map(filter), v && h("span", { class: "filter an fest" }, v.name), filter("immobilie"),
+      (anzahl > 0 || q) && h("a", { class: "knopf-text", href: "#/dokumente" }, "Alle anzeigen"), (anzahl > 0 || q) && h("button", { class: "knopf-text", onclick: ansichtSpeichern }, "Ansicht speichern")].filter(Boolean);
+    const stand = teile.map((t) => t.textContent).join("|");
+    if (stand === leisteStand) return; // offene Auswahl nicht unter dem Finger austauschen
+    leisteStand = stand;
+    leiste.hidden = !teile.length;
+    leeren(leiste, teile);
+  }
+  async function ansichtSpeichern() {
+    const n = h("input", { required: true, placeholder: "z. B. Heizöl Dorfstrasse" });
+    await dialog("Ansicht speichern", feld("Name", n), [{ text: "Speichern", art: "knopf knopf-haupt", tun: async () => {
+      if (!n.value.trim()) return false;
+      await app.neu("ansichten", { name: n.value.trim(), filter: Object.fromEntries(p) }); app.zeichnen();
+    } }]);
+  }
 
   const liste = () => {
     let l = korb ? S.dokumente.filter((d) => d.geloescht_am) : filtern(S, app.aktive(), f);
@@ -98,6 +121,7 @@ export function dokumente(app, _, p) {
 
   function zeichnen() {
     if (q && !treffer) return;
+    leisteFuellen();
     const l = liste(), teil = l.slice(0, menge), summe = l.reduce((a, d) => a + (d.waehrung === "CHF" ? Number(d.betrag || 0) : 0), 0);
     const spalten = def.filter((s) => s.fest || sichtbar.includes(s.k));
     if (!l.length) {
@@ -110,12 +134,12 @@ export function dokumente(app, _, p) {
       h("div", { class: "listen-kopf" }, h("span", {}, mz(l.length, "Dokument", "Dokumente"), summe > 0 && !korb && `, Summe CHF ${zahl(summe)}`),
         h("span", { class: "reihe" },
           q && h("a", { class: "knopf-text", href: `#/frage?f=${encodeURIComponent(q)}` }, icon("frage"), "Archiv fragen"),
-          !korb && h("button", { class: "knopf-text", onclick: () => exportieren(l) }, icon("laden"), "Exportieren"),
+          !korb && h("button", { class: "knopf-text", "aria-label": "Exportieren", onclick: () => exportieren(l) }, icon("laden"), h("span", { class: "nur-gross" }, "Exportieren")),
           !korb && h("button", { class: "knopf-text nur-gross", onclick: spaltenWahl }, icon("spalten"), "Spalten"))),
       h("div", { class: "tabelle-rahmen nur-gross" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { class: "haken" }, h("input", { type: "checkbox", "aria-label": "Alle auswählen", checked: l.every((d) => markiert.has(d.id)), onchange: (e) => { l.forEach((d) => (e.target.checked ? markiert.add(d.id) : markiert.delete(d.id))); zeichnen(); } })),
         spalten.map((s) => { const an = sort.replace("-", "") === s.k; return h("th", { class: s.zahl ? "zahl" : "", "aria-sort": an ? (sort[0] === "-" ? "descending" : "ascending") : null }, h("button", { onclick: () => { sort = sort === s.k ? `-${s.k}` : s.k; zeichnen(); } }, s.n)); }))),
       h("tbody", {}, teil.map((d) => h("tr", { onclick: (e) => { if (!e.target.closest("a,input,button")) app.gehe(`#/dokument/${d.id}`); } }, h("td", { class: "haken" }, haken(d)),
-        spalten.map((s) => h("td", { class: `${s.zahl ? "zahl" : ""} sp-${s.k.replace(/\W/g, "-")}` }, s.k === "titel" ? [h("a", { href: `#/dokument/${d.id}` }, d.titel), d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" }), d.status !== "abgelegt" && h("span", { class: "stempel" }, { analyse: "wird gelesen", fehler: "Fehler" }[d.status] ?? "prüfen"), ausschnitt(d) && h("span", { class: "dok-ausschnitt" }, ausschnitt(d))] : s.z ? s.z(d) : s.w(d)))))))),
+        spalten.map((s) => h("td", { class: `${s.zahl ? "zahl" : ""} sp-${s.k.replace(/\W/g, "-")}` }, s.k === "titel" ? [h("span", { class: "titel-zeile" }, d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" }), h("a", { class: "titel-link", title: d.titel, href: `#/dokument/${d.id}` }, d.titel), d.status !== "abgelegt" && h("span", { class: "stempel" }, { analyse: "wird gelesen", fehler: "Fehler" }[d.status] ?? "prüfen"), tags(d, korb ? null : ziel)), ausschnitt(d) && h("span", { class: "dok-ausschnitt" }, ausschnitt(d))] : s.z ? s.z(d) : s.w(d)))))))),
       h("div", { class: "liste nur-klein" }, teil.map((d) => dokZeile(S, d, ausschnitt(d)))),
       l.length > menge && h("button", { class: "knopf breit", onclick: () => { menge += 200; zeichnen(); } }, `Weitere ${Math.min(200, l.length - menge)} anzeigen`));
     leisteZeichnen();

@@ -147,15 +147,21 @@ main { max-width: 1180px; padding: 20px 16px 110px; margin: 0 auto; }
 .liste > :not(:first-child) { border-top: 1px solid var(--linie); }
 section + section, details + section, section + details { margin-top: 28px; }
 .zwei-spalten > section { margin-top: 0; min-width: 0; }
-.dok-zeile, .vertrag-zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 14px; width: 100%; padding: 11px 14px; text-align: left; text-decoration: none; color: inherit; border: 0; background: none; }
+.dok-zeile, .vertrag-zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; width: 100%; padding: 6px 14px; text-align: left; text-decoration: none; color: inherit; border: 0; background: none; }
 a.dok-zeile:hover, button.dok-zeile:hover, .vertrag-zeile:hover, .eintrag:not(:disabled):is(button):hover { background: var(--akzent-hell); }
 .dok-titel { font-weight: 600; grid-column: 1; }
-.dok-neben { grid-column: 1; color: var(--grau); font-size: .875rem; }
+.dok-titel .ic.klein, .titel-zeile .ic.klein { margin: 0 4px 0 0; } .dok-zeile .dok-titel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dok-neben { grid-column: 1; color: var(--grau); font-size: .8125rem; }
+.dok-meta .dok-neben { max-width: 135px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dok-datum { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.dok-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
+@media (min-width: 860px) { .dok-meta .dok-neben { max-width: 260px; } }
+.tag { padding: 0 6px; border-radius: 3px; font-size: .75rem; line-height: 1.5; white-space: nowrap; border: 1px solid transparent; }
+.tag-kategorie { background: var(--akzent-hell); } .tag-typ { border-color: var(--linie); color: var(--grau); }
 .dok-ausschnitt { display: block; grid-column: 1 / -1; font-size: .875rem; color: var(--grau); }
 .dok-betrag { grid-column: 2; grid-row: 1; text-align: right; white-space: nowrap; }
 .dok-betrag small { display: block; }
-.dok-zeile .marken { grid-column: 1 / -1; margin-top: 3px; }
-.vertrag-zeile .marken { grid-column: 1; margin-top: 3px; } .vertrag-zeile .dok-betrag { grid-row: 1 / 4; }
+.dok-zeile .marken { gap: 2px 7px; } .dok-zeile .marke { gap: 4px; }
+.vertrag-zeile { padding-block: 11px; } .vertrag-zeile .marken { grid-column: 1; margin-top: 3px; } .vertrag-zeile .dok-betrag { grid-row: 1 / 4; }
 .wartet { color: var(--grau); }
 .marken { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .8125rem; }
 .marke, .titel-marke { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -175,7 +181,7 @@ summary { cursor: pointer; padding: 10px 0; font-weight: 550; }
 
 /* ---------- Dokumentliste */
 .filterleiste { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-.filter { width: auto; max-width: 190px; min-height: 38px; padding: 5px 9px; color: var(--grau); }
+.filter { width: auto; field-sizing: content; max-width: 210px; min-height: 38px; padding: 5px 9px; color: var(--grau); }
 .filter.an { border-color: var(--akzent); background: var(--akzent-hell); color: var(--tinte); font-weight: 600; }
 .filter.fest { border: 1px solid var(--akzent); border-radius: var(--radius); }
 .summe { margin-left: auto; color: var(--grau); } .summe b { color: var(--tinte); }
@@ -186,10 +192,10 @@ table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 th { text-align: left; border-bottom: 1px solid var(--linie); white-space: nowrap; }
 th button { border: 0; background: none; padding: 11px 12px; color: var(--grau); font-size: .875rem; font-weight: 550; width: 100%; text-align: inherit; }
 th[aria-sort] button { color: var(--tinte); } th[aria-sort=ascending] button::after { content: " ↑"; } th[aria-sort=descending] button::after { content: " ↓"; }
-td { padding: 10px 12px; border-bottom: 1px solid var(--linie); vertical-align: top; }
+td { padding: 5px 12px; border-bottom: 1px solid var(--linie); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 tbody tr { cursor: pointer; } tbody tr:hover { background: var(--akzent-hell); } tbody tr:last-child td { border-bottom: 0; }
 td a { color: inherit; font-weight: 600; text-decoration: none; } td a:hover { text-decoration: underline; }
-.zahl { text-align: right; white-space: nowrap; } .haken { width: 44px; padding-left: 14px; } .sp-titel { min-width: 230px; } .sp-datum { white-space: nowrap; }
+.zahl { text-align: right; white-space: nowrap; } .haken { width: 44px; padding-left: 14px; } .haken input { display: block; } td.sp-titel { min-width: 380px; width: 99%; max-width: 0; } td .dok-ausschnitt { white-space: normal; } .sp-wer .marken { flex-wrap: nowrap; } .titel-zeile { display: flex; align-items: center; gap: 6px; } .titel-zeile > * { flex: none; } .titel-zeile .titel-link { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .titel-link { margin-right: 3px; } td a.tag { font-weight: 400; } td a.tag-typ { color: var(--grau); } td .stempel { margin-left: 0; } .sp-datum { white-space: nowrap; }
 .stempel { margin-left: 8px; padding: 1px 6px; border-radius: 3px; font-size: .75rem; background: var(--gelb-hell); color: var(--gelb-tinte); white-space: nowrap; }
 .sammel-leiste { position: sticky; bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 9px 9px 9px 16px; border-radius: var(--radius); background: var(--blatt); border: 1px solid var(--feld); box-shadow: 0 6px 24px rgb(0 0 0 / .16); }
 .sammel-leiste b { margin-right: auto; }

@@ -32,8 +32,8 @@ export function supabaseDaten() {
     demo: false,
     async sitzung() { const { data } = await sb.auth.getSession(); return data.session?.user ?? null; },
     async anmelden(email, passwort) { return pruefe(await sb.auth.signInWithPassword({ email, password: passwort })).user; },
-    async abmelden() { await sb.auth.signOut({ scope: "local" }); },
-    async passwort(neu) { pruefe(await sb.auth.updateUser({ password: neu })); },
+    async abmelden(wo = "local") { pruefe({ error: null, ...(await sb.auth.signOut({ scope: wo })) }); },
+    async passwort(neu) { pruefe(await sb.auth.updateUser({ password: neu })); await sb.auth.signOut({ scope: "others" }); },
     async einrichten(name) { return pruefe(await sb.rpc("haushalt_einrichten", { haushalt_name: name })); },
 
     async laden() {

@@ -83,13 +83,16 @@ export const gruppe = (name, inhalt, eig = {}) => h("div", { class: `feld ${eig.
 export const wahl = (optionen, wert, aendern, eig = {}) => h("select", { value: wert ?? "", onchange: (e) => aendern(e.target.value), ...eig }, optionen.map((o) => (Array.isArray(o) ? h("option", { value: o[0] }, o[1]) : h("option", { value: o }, o || "–"))));
 export const kopf = (titel, ...rechts) => h("header", { class: "seiten-kopf" }, h("h1", {}, titel), h("div", { class: "reihe" }, rechts));
 export const leer = (titel, text, ...knoepfe) => h("div", { class: "leer" }, h("h2", {}, titel), h("p", {}, text), h("div", { class: "reihe" }, knoepfe));
+// Kategorie und Typ als kleine Tags. Mit «ziel» werden sie zu Links, die danach filtern.
+export const tags = (d, ziel) => [["kategorie", d.kategorie], ["typ", d.typ === d.kategorie ? "" : d.typ]].filter(([, w]) => w)
+  .map(([k, w]) => h(ziel ? "a" : "span", { class: `tag tag-${k}`, href: ziel && ziel({ [k]: w }), title: ziel && `Nur ${w} zeigen` }, w));
 export const dokZeile = (S, d, ausschnitt) => h("a", { class: "dok-zeile", href: `#/dokument/${d.id}` },
-  h("span", { class: "dok-titel" }, d.titel, d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" })),
-  h("span", { class: "dok-neben" }, [d.absender, d.datum && d.datum.split("-").reverse().join(".")].filter(Boolean).join(", ")),
+  h("span", { class: "dok-titel", title: d.titel }, d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" }), d.titel),
+  h("span", { class: "dok-meta" }, h("span", { class: "dok-neben" }, d.datum && h("span", { class: "dok-datum" }, d.datum.slice(2).split("-").reverse().join(".")), d.absender), marken(S, d), tags(d)),
   ausschnitt && h("span", { class: "dok-ausschnitt" }, ausschnitt),
-  marken(S, d),
   d.betrag !== null && h("span", { class: "dok-betrag" }, betragKurz(d)));
-export const betragKurz = (d) => `${d.waehrung} ${Number(d.betrag).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, "’")}`;
+// CHF ist der Normalfall, darum steht nur eine fremde Währung dabei
+export const betragKurz = (d) => `${d.waehrung === "CHF" ? "" : `${d.waehrung} `}${Number(d.betrag).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, "’")}`;
 
 // ---------------------------------------------------------------- Navigation
 const SEITEN = {
@@ -196,6 +199,8 @@ export async function endgueltigLoeschen(d) {
 
 (async () => {
   const echt = window.DOSSIER?.url && window.DOSSIER?.key;
+  // Fremde Seiten dürfen das Archiv nicht unsichtbar einbetten und Klicks abfangen
+  if (echt && window.top !== window.self) return leeren(document.body, h("p", { class: "start-laden" }, h("a", { href: location.href, target: "_blank", rel: "noopener" }, "Dossier in einem eigenen Fenster öffnen")));
   if ("serviceWorker" in navigator && window.DOSSIER?.offline !== false && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
   try {
     app.daten = echt ? (await import("./daten.js")).supabaseDaten() : (await import("./demo.js")).demoDaten();
