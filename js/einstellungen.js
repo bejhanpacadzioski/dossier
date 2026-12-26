@@ -1,5 +1,5 @@
 import { h, icon, leeren, mz, mb, melden, dialog, fragen, zahl, glatt } from "./hilf.js";
-import { kopf, feld, gruppe, wahl, leer, FARBEN, farbeVon } from "./app.js";
+import { kopf, codeFeld, feld, gruppe, wahl, leer, FARBEN, farbeVon } from "./app.js";
 import { alsZip, ordnerMoeglich, ordnerSichern, gemerkterOrdner } from "./export.js";
 
 const TEILE = [["familie", "Personen"], ["immobilien", "Immobilien"], ["spalten", "Eigene Spalten"], ["kategorien", "Kategorien"], ["sicherung", "Sicherung"], ["konten", "Konten"], ["ki", "KI und Kosten"], ["konto", "Mein Konto"]];
@@ -104,7 +104,7 @@ function konten(app) {
   return [h("p", { class: "leise" }, "Alle Konten sehen die gemeinsamen Dokumente. Was als «Nur für mich» markiert ist, sieht nur das eigene Konto."),
     h("div", { class: "liste" }, S.mitglieder.map((m) => h("div", { class: "eintrag" }, h("span", {}, h("b", {}, m.name || m.email), h("small", {}, m.email)),
       admin && m.user_id !== S.ich.id ? h("span", { class: "reihe" }, wahl(Object.entries(ROLLE), m.rolle, async (x) => { try { Object.assign(m, await app.daten.aendern("mitglieder", m.user_id, { rolle: x }, "user_id")); melden("Gespeichert"); } catch (f) { melden(f.message); app.zeichnen(); } }, { "aria-label": `Rechte von ${m.name || m.email}` }),
-        h("button", { class: "knopf-text", onclick: async () => { if (await fragen("Neues Passwort?", `Das bisherige Passwort von ${m.name || m.email} gilt danach nicht mehr.`, "Neues Passwort")) { try { const r = await app.daten.ki("passwort_neu", { user_id: m.user_id }); await passwortZeigen("Neues Passwort", m.email, r.passwort); } catch (f) { melden(f.message); } } } }, "Passwort"),
+        h("button", { class: "knopf-text", onclick: async () => { const was = await dialog("Zugang zurücksetzen", h("p", {}, `Das bisherige Passwort von ${m.name || m.email} gilt danach nicht mehr. Bei einem verlorenen Handy setze auch die Zwei-Faktor-Anmeldung zurück.`), [{ text: "Passwort und Zwei-Faktor", wert: "beides" }, { text: "Nur Passwort", art: "knopf knopf-haupt", wert: "passwort" }]); if (was) { try { const r = await app.daten.ki("passwort_neu", { user_id: m.user_id, faktoren: was === "beides" }); await passwortZeigen("Neues Passwort", m.email, r.passwort); } catch (f) { melden(f.message); } } } }, "Zugang"),
         h("button", { class: "knopf-icon", "aria-label": "Konto entfernen", onclick: async () => { if (await fragen("Konto entfernen?", `${m.name || m.email} kann sich danach nicht mehr anmelden. Die gemeinsamen Dokumente bleiben.`, "Entfernen", true)) { try { await app.daten.ki("konto_entfernen", { user_id: m.user_id }); await app.neuLaden(); app.zeichnen(); } catch (f) { melden(f.message); } } } }, icon("korb"))) : h("span", { class: "leise" }, ROLLE[m.rolle])))),
     admin && h("button", { class: "knopf", onclick: neu }, icon("plus"), "Konto anlegen")];
 }
@@ -116,11 +116,43 @@ function ki(app) {
     h("h2", {}, "Sparmodus"), h("label", { class: "haken-zeile" }, h("input", { type: "checkbox", checked: S.haushalt.sparmodus, disabled: !admin, onchange: (e) => haushalt(app, { sparmodus: e.target.checked }) }), h("span", {}, "Immer das günstige Modell verwenden", h("small", {}, "Kostet einen Bruchteil, macht bei schwierigen Stapeln eher Fehler"))),
     h("h2", {}, "Monatslimit"), feld("Höchstens USD pro Monat", l, { hilfe: "Danach pausiert die KI bis zum nächsten Monat" }), admin && h("button", { class: "knopf", onclick: () => { const n = Number(l.value.replace(",", ".")); if (!(n >= 0 && n < 100000)) return melden("Bitte eine Zahl eingeben."); haushalt(app, { ki_limit_usd: n }); } }, "Speichern")];
 }
+// Zwei-Faktor-Anmeldung mit einer Authenticator-App
+function zweiFaktor(app) {
+  const el = h("div", { class: "zwei-faktor" }, h("p", { class: "leise" }, "Wird geladen"));
+  const zeigen = async () => {
+    const liste = await app.daten.faktoren();
+    leeren(el, h("p", {}, liste.length ? "Eingeschaltet. Beim Anmelden brauchst du dein Passwort und einen Code." : "Ausgeschaltet. Schalte sie ein, dann reicht ein gestohlenes Passwort nicht mehr, um an die Dokumente zu kommen."),
+      liste.length > 0 && h("div", { class: "liste" }, liste.map((f) => h("div", { class: "eintrag" }, h("span", {}, h("b", {}, f.friendly_name || "Authenticator-App"), h("small", {}, `seit ${f.created_at.slice(0, 10).split("-").reverse().join(".")}`)),
+        h("button", { class: "knopf-icon", "aria-label": `${f.friendly_name} entfernen`, onclick: async () => {
+          if (!(await fragen(`${f.friendly_name} entfernen?`, liste.length > 1 ? "Codes von diesem Gerät gelten danach nicht mehr." : "Danach reicht zum Anmelden wieder das Passwort allein.", "Entfernen", true))) return;
+          try { await app.daten.faktorWeg(f.id); await zeigen(); melden("Entfernt"); } catch (x) { melden(x.message); }
+        } }, icon("korb"))))),
+      liste.length === 1 && h("p", { class: "leise" }, "Füge noch ein zweites Gerät hinzu, zum Beispiel ein Tablet. Sonst kommst du bei einem verlorenen Handy nur über Supabase wieder hinein."),
+      h("button", { class: `knopf ${liste.length ? "" : "knopf-haupt"}`, onclick: einrichten }, liste.length ? "Zweites Gerät hinzufügen" : "Einschalten"));
+  };
+  const einrichten = async () => {
+    let neu; try { neu = await app.daten.faktorNeu(); } catch (x) { return melden(x.message); }
+    const code = codeFeld();
+    const ok = await dialog("Zwei-Faktor einschalten", h("div", { class: "formular" },
+      h("p", {}, "Scanne diesen Code mit einer Authenticator-App, zum Beispiel Microsoft Authenticator."), h("img", { class: "qr", src: neu.qr, alt: "QR-Code für die Authenticator-App", width: "190", height: "190" }),
+      h("details", { class: "hier", open: matchMedia("(max-width: 859px)").matches }, h("summary", {}, "Die App ist auf diesem Gerät"), h("p", {}, h("a", { href: neu.link }, "In der Authenticator-App öffnen")), h("p", {}, "Oder diesen Schlüssel dort eintippen:"), h("p", {}, h("code", { class: "schluessel" }, neu.geheim)),
+        h("button", { type: "button", class: "knopf", onclick: async () => { try { await navigator.clipboard.writeText(neu.geheim); melden("Schlüssel kopiert"); } catch { melden("Markiere den Schlüssel und kopiere ihn von Hand."); } } }, "Schlüssel kopieren")),
+      feld("Sechsstelliger Code aus der App", code)), [{ text: "Einschalten", art: "knopf knopf-haupt", tun: async () => {
+      const c = code.value.replace(/\D/g, "");
+      if (c.length !== 6) { melden("Der Code hat sechs Ziffern."); return false; }
+      await app.daten.codePruefen(c, neu.id); return "ok";
+    } }]);
+    if (ok === "ok") { melden("Zwei-Faktor-Anmeldung ist eingeschaltet"); await zeigen().catch((x) => melden(x.message)); }
+  };
+  zeigen().catch((x) => leeren(el, h("p", { class: "fehler" }, x.message)));
+  return el;
+}
 function konto(app) {
   const a = h("input", { type: "password", autocomplete: "new-password" }), b = h("input", { type: "password", autocomplete: "new-password" });
   return [h("p", {}, "Angemeldet als ", h("b", {}, app.S.ich.email)), h("h2", {}, "Passwort ändern"),
     h("form", { class: "formular", onsubmit: async (e) => { e.preventDefault(); if (a.value.length < 10) return melden("Nimm mindestens 10 Zeichen."); if (a.value !== b.value) return melden("Die beiden Passwörter sind verschieden."); try { await app.daten.passwort(a.value); a.value = b.value = ""; melden("Passwort geändert. Andere Geräte sind abgemeldet."); } catch (f) { melden(f.message); } } },
       h("input", { type: "email", autocomplete: "username", value: app.S.ich.email, hidden: true }), feld("Neues Passwort", a), feld("Nochmals", b), h("button", { class: "knopf" }, "Passwort ändern")),
+    h("h2", {}, "Zwei-Faktor-Anmeldung"), zweiFaktor(app),
     h("h2", {}, "Abmelden"), h("p", { class: "leise" }, "Gerät verloren oder verkauft? Melde von hier aus alle anderen Geräte ab. Das gilt spätestens nach einer Stunde."),
     h("div", { class: "reihe" }, h("button", { class: "knopf", onclick: async () => { try { await app.daten.abmelden(); } catch { /* ohne Netz trotzdem weiter */ } location.hash = ""; location.reload(); } }, "Abmelden"),
       h("button", { class: "knopf", onclick: async () => { try { await app.daten.abmelden("others"); melden("Alle anderen Geräte sind abgemeldet"); } catch (f) { melden(f.message); } } }, "Andere Geräte abmelden"))];

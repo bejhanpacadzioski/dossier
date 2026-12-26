@@ -7,6 +7,11 @@ const FELDER = { dokumente: DOK_FELDER };
 const deutsch = (f) => {
   const t = f?.message || String(f);
   if (/Invalid login credentials/i.test(t)) return "E-Mail oder Passwort stimmt nicht.";
+  if (f?.code === "mfa_verification_failed" || /invalid totp|invalid mfa/i.test(t)) return "Der Code stimmt nicht. Nimm den Code, den die App gerade anzeigt.";
+  if (f?.code === "mfa_challenge_expired") return "Das hat zu lange gedauert. Gib den aktuellen Code ein.";
+  if (/mfa.*(not_enabled|disabled)|mfa enroll.*disabled/i.test(`${f?.code} ${t}`)) return "Die Zwei-Faktor-Anmeldung ist in Supabase ausgeschaltet (Authentication, Multi-Factor).";
+  if (f?.code === "insufficient_aal" || /AAL2/i.test(t)) return "Dafür brauchst du den Code aus deiner Authenticator-App. Melde dich neu an.";
+  if (/rate limit/i.test(t) || f?.status === 429) return "Zu viele Versuche. Warte eine Minute.";
   if (/Failed to fetch|NetworkError|Load failed/i.test(t)) return "Keine Verbindung. Prüfe das Internet und versuche es nochmals.";
   if (/row-level security|permission denied/i.test(t)) return "Dafür hat dein Konto keine Berechtigung.";
   if (/at least (\d+) characters/i.test(t)) return `Das Passwort braucht mindestens ${/at least (\d+)/i.exec(t)[1]} Zeichen.`;
@@ -34,6 +39,29 @@ export function supabaseDaten() {
     async anmelden(email, passwort) { return pruefe(await sb.auth.signInWithPassword({ email, password: passwort })).user; },
     async abmelden(wo = "local") { pruefe({ error: null, ...(await sb.auth.signOut({ scope: wo })) }); },
     async passwort(neu) { pruefe(await sb.auth.updateUser({ password: neu })); await sb.auth.signOut({ scope: "others" }); },
+    // Zwei-Faktor: «frisch» fragt den Server statt die gespeicherte Sitzung
+    async codeNoetig(frisch) {
+      const { data } = await sb.auth.getSession();
+      if (!data.session) return false;
+      const a = pruefe(await sb.auth.mfa.getAuthenticatorAssuranceLevel(frisch ? data.session.access_token : undefined));
+      return a.nextLevel === "aal2" && a.currentLevel !== "aal2";
+    },
+    async faktoren() { return pruefe(await sb.auth.mfa.listFactors()).totp; },
+    async faktorNeu() {
+      const { all } = pruefe(await sb.auth.mfa.listFactors());
+      for (const f of all) if (f.status !== "verified") pruefe(await sb.auth.mfa.unenroll({ factorId: f.id })); // abgebrochene Versuche
+      const namen = new Set(all.map((f) => f.friendly_name));
+      let n = 1; while (namen.has(`Gerät ${n}`)) n++;
+      const d = pruefe(await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: `Gerät ${n}`, issuer: "Dossier" }));
+      return { id: d.id, qr: d.totp.qr_code, geheim: d.totp.secret, link: d.totp.uri };
+    },
+    async codePruefen(code, id) {
+      const ids = id ? [id] : (await this.faktoren()).map((f) => f.id);
+      let fehler;
+      for (const i of ids) { const r = await sb.auth.mfa.challengeAndVerify({ factorId: i, code }); if (!r.error) return; fehler = r.error; }
+      throw new Error(deutsch(fehler));
+    },
+    async faktorWeg(id) { pruefe(await sb.auth.mfa.unenroll({ factorId: id })); await sb.auth.refreshSession(); },
     async einrichten(name) { return pruefe(await sb.rpc("haushalt_einrichten", { haushalt_name: name })); },
 
     async laden() {

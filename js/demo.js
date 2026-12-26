@@ -124,6 +124,7 @@ export function demoDaten() {
     demo: true,
     async sitzung() { return ich; },
     async abmelden() {}, async passwort() {}, async einrichten() {},
+    async codeNoetig() { return false; }, async faktoren() { return []; }, async faktorNeu() { throw new Error("In der Demo gibt es keine Anmeldung."); },
     async laden() {
       return kopie({ haushalt: t.haushalte[0], mitglieder: t.mitglieder, personen: t.personen, immobilien: t.immobilien, spalten: t.spalten, vertraege: t.vertraege, dokumente: t.dokumente, fristen: t.fristen, ansichten: t.ansichten, nutzung: [{ kosten_usd: 1.84, aktion: "auslesen" }] });
     },

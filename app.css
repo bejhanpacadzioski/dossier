@@ -270,5 +270,6 @@ code { font: inherit; font-size: 1.125rem; font-weight: 600; letter-spacing: .02
 .meldung { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); width: max-content; display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: var(--radius); background: var(--tinte); color: var(--grund); } .meldung .knopf-text { min-height: 0; color: inherit; text-decoration: underline; }
 main:has(.ablegen) ~ .meldung { bottom: calc(140px + env(safe-area-inset-bottom)); }
 @media (min-width: 860px) { .meldung { bottom: 24px !important; } }
+.code-feld { font-size: 1.375rem; letter-spacing: .22em; font-variant-numeric: tabular-nums; max-width: 11em; } .qr { background: #fff; padding: 10px; border-radius: var(--radius); justify-self: center; box-sizing: content-box; } .hier p { margin: 8px 0; } .schluessel { font-size: 1rem; overflow-wrap: anywhere; } .zwei-faktor { display: grid; gap: 12px; justify-items: start; } .zwei-faktor .liste { width: 100%; }
 .anmeldung { max-width: 360px; margin: 16vh auto 0; padding: 0 20px; display: grid; gap: 16px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

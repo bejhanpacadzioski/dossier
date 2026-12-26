@@ -159,17 +159,35 @@ function anmeldung() {
   const f = h("form", { class: "anmeldung", onsubmit: async (e) => {
     e.preventDefault();
     const b = f.querySelector("button"); b.disabled = true; fehler.textContent = "";
-    try { await app.daten.anmelden(f.email.value.trim(), f.passwort.value); await losgehts(); }
+    try { await app.daten.anmelden(f.email.value.trim(), f.passwort.value); await losgehts(true); }
     catch (x) { fehler.textContent = x.message; b.disabled = false; }
   } }, h("div", { class: "marke-app" }, h("b", {}, "Dossier")), feld("E-Mail", h("input", { name: "email", type: "email", autocomplete: "username", required: true })),
     feld("Passwort", h("input", { name: "passwort", type: "password", autocomplete: "current-password", required: true })), fehler, h("button", { class: "knopf knopf-haupt" }, "Anmelden"));
   leeren(document.body, f);
 }
 
-async function losgehts() {
+// Zweiter Schritt der Anmeldung, wenn das Konto eine Authenticator-App verlangt
+function codeFrage() {
+  const fehler = h("p", { class: "fehler", role: "alert" }), code = codeFeld(), knopf = h("button", { class: "knopf knopf-haupt" }, "Weiter");
+  leeren(document.body, h("form", { class: "anmeldung", onsubmit: async (e) => {
+    e.preventDefault();
+    knopf.disabled = true; fehler.textContent = "";
+    try { await app.daten.codePruefen(code.value.replace(/\D/g, "")); await losgehts(); }
+    catch (x) { fehler.textContent = x.message; knopf.disabled = false; code.select(); }
+  } }, h("div", { class: "marke-app" }, h("b", {}, "Dossier")), feld("Code aus der Authenticator-App", code), fehler, knopf,
+    h("button", { type: "button", class: "knopf-text", onclick: async () => { try { await app.daten.abmelden(); } catch { /* trotzdem weiter */ } location.reload(); } }, "Mit anderem Konto anmelden"),
+    h("p", { class: "leise" }, "Gerät verloren? Ein anderer Admin kann dein Konto unter Einstellungen, Konten zurücksetzen.")));
+  code.focus();
+}
+export const codeFeld = () => h("input", { name: "code", inputmode: "numeric", autocomplete: "one-time-code", pattern: "[0-9 ]{6,7}", maxlength: "7", required: true, class: "code-feld", title: "Sechs Ziffern" });
+
+async function losgehts(frisch) {
+  if (await app.daten.codeNoetig(frisch)) return codeFrage();
   leeren(document.body, h("p", { class: "start-laden" }, "Dossier wird geöffnet"));
   await neuLaden();
   if (!app.S.haushalt) {
+    // Auf einem anderen Gerät wurde inzwischen der zweite Faktor eingeschaltet
+    if (await app.daten.codeNoetig(true)) return codeFrage();
     try { await app.daten.einrichten("Familie"); await neuLaden(); }
     catch (f) {
       leeren(document.body, h("div", { class: "anmeldung" }, leer("Kein Zugriff", f.message, h("button", { class: "knopf", onclick: async () => { await app.daten.abmelden(); location.reload(); } }, "Abmelden"))));
