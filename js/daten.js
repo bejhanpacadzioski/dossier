@@ -1,7 +1,7 @@
 // Verbindung zu Supabase. Die Demo (demo.js) bietet dieselben Funktionen mit Beispieldaten.
 const { url, key } = window.DOSSIER;
 
-export const DOK_FELDER = "id,erstellt_von,titel,absender,typ,kategorie,datum,betrag,waehrung,nummer,zusammenfassung,tags,personen,immobilien,vertrag_id,vertrag_vorschlag,steuerjahr,extras,original_ort,original_noetig,notiz,status,unsicher,hinweis,sichtbarkeit,seiten,bytes,herkunft,datei_pfad,geloescht_am,erstellt_am,geaendert_am";
+export const DOK_FELDER = "id,erstellt_von,titel,absender,typ,kategorie,datum,betrag,waehrung,nummer,bezahlt_am,zusammenfassung,tags,personen,immobilien,vertrag_id,vertrag_vorschlag,steuerjahr,extras,original_ort,original_noetig,notiz,status,unsicher,hinweis,sichtbarkeit,seiten,bytes,herkunft,datei_pfad,geloescht_am,erstellt_am,geaendert_am";
 const FELDER = { dokumente: DOK_FELDER };
 
 const deutsch = (f) => {

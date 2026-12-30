@@ -9,7 +9,7 @@ const PASST = {
   typ: (d, w) => d.typ === w,
   jahr: (d, w) => (d.datum || "").startsWith(w),
   steuer: (d, w) => (w === "ja" ? !!d.steuerjahr : w === "nein" ? !d.steuerjahr : String(d.steuerjahr) === w),
-  status: (d, w) => (w === "original" ? d.original_noetig : w === "privat" ? d.sichtbarkeit === "privat" : w === "pruefen" ? d.status !== "abgelegt" : true),
+  status: (d, w) => (w === "original" ? d.original_noetig : w === "privat" ? d.sichtbarkeit === "privat" : w === "pruefen" ? d.status !== "abgelegt" : w === "bezahlt" ? !!d.bezahlt_am : w === "offen" ? ["Rechnung", "Mahnung"].includes(d.typ) && !d.bezahlt_am : true),
   vertrag: (d, w) => d.vertrag_id === w,
   immobilie: (d, w) => d.immobilien.includes(w),
 };
@@ -25,6 +25,7 @@ export function spaltenDef(S) {
     { k: "kategorie", n: "Kategorie", w: text("kategorie") },
     { k: "wer", n: "Gehört zu", w: (d) => [...d.personen, ...d.immobilien].map((i) => (S.personen.find((p) => p.id === i) || S.immobilien.find((p) => p.id === i))?.name).join(", "), z: (d) => marken(S, d), std: true },
     { k: "betrag", n: "Betrag", w: (d) => (d.betrag === null ? null : Number(d.betrag)), z: (d) => (d.betrag === null ? "" : betragKurz(d)), zahl: true, std: true },
+    { k: "bezahlt_am", n: "Bezahlt am", w: text("bezahlt_am"), z: (d) => (d.bezahlt_am ? datum(d.bezahlt_am) : ""), std: S.dokumente.some((d) => d.bezahlt_am) },
     { k: "nummer", n: "Nummer", w: text("nummer") },
     { k: "vertrag", n: "Vertrag", w: (d) => S.vertraege.find((v) => v.id === d.vertrag_id)?.name || "" },
     { k: "steuerjahr", n: "Steuerrelevant", w: (d) => d.steuerjahr, zahl: true },
@@ -63,7 +64,7 @@ export function dokumente(app, _, p) {
     steuer: ["Steuerrelevant", [...einzig((d) => d.steuerjahr).map((j) => [j, steuerText(j)]), ["ja", "Alle Jahre"], ["nein", steuerText()]]],
     typ: ["Typ", paare(TYPEN)],
     jahr: ["Jahr", paare(einzig((d) => d.datum?.slice(0, 4)))],
-    status: ["Status", [["pruefen", "Zu prüfen"], ["original", "Original aufbewahren"], ["privat", "Nur für mich"]]],
+    status: ["Status", [["pruefen", "Zu prüfen"], ["bezahlt", "Bezahlt"], ["offen", "Rechnung ohne Valuta"], ["original", "Original aufbewahren"], ["privat", "Nur für mich"]]],
     immobilie: ["Immobilie", S.immobilien.map((x) => [x.id, x.name])],
   };
   // Nur zeigen, was die Liste wirklich einschränkt: Werte ohne Dokument und Filter ohne Wirkung fallen weg

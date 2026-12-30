@@ -44,7 +44,7 @@ export function demoDaten() {
 
   const dok = (titel, absender, typ, kategorie, dat, betrag, nummer, personen, immobilien, mehr = {}) => {
     const d = { id: id(), erstellt_von: ich.id, titel, absender, typ, kategorie, datum: dat, betrag, waehrung: "CHF", nummer, zusammenfassung: "", volltext: "", tags: [], personen, immobilien,
-      vertrag_id: null, vertrag_vorschlag: null, steuerjahr: null, extras: {}, original_ort: "Ordner 3", original_noetig: false, notiz: "", status: "abgelegt", unsicher: [], hinweis: "", sichtbarkeit: "familie",
+      vertrag_id: null, vertrag_vorschlag: null, steuerjahr: null, bezahlt_am: null, extras: {}, original_ort: "Ordner 3", original_noetig: false, notiz: "", status: "abgelegt", unsicher: [], hinweis: "", sichtbarkeit: "familie",
       seiten: 1, bytes: 240000, herkunft: "Stapel 1.pdf", geloescht_am: null, erstellt_am: new Date(Date.now() - t.dokumente.length * 36e5).toISOString(), geaendert_am: new Date().toISOString(), ...mehr };
     d.datei_pfad = `${t.haushalte[0].id}/${d.id}.pdf`;
     t.dokumente.push(d);
@@ -56,8 +56,8 @@ export function demoDaten() {
   dok(`Prämienrechnung Hausrat ${J - 1}`, "Nordwind", RE, VE, `${J - 1}-06-03`, 462, "HR 22.418.903", alle, [], { vertrag_id: V.hausrat });
   dok("Police Gebäudeversicherung", "Nordwind", "Police", VE, `${J - 1}-01-08`, 1840, "GB 77.120.556", [P.thomas, P.ursula], [I.linden, I.dorf], { vertrag_id: V.gebaeude, original_noetig: true, zusammenfassung: "Deckt Wasser, Glas und Haftpflicht für beide Liegenschaften. Feuer und Elementarschäden laufen über den Kanton." });
   dok("Heizöl 3’000 Liter", "Keller Brennstoffe", RE, LI, `${J}-09-18`, 3186.5, "R-20418", [], [I.dorf], { steuerjahr: J, zusammenfassung: "Lieferung vom 16. September in den Tank der Dorfstrasse 18, CHF 106.20 pro 100 Liter.", tags: ["Heizung", "Nebenkosten"], extras: { zahlungsart: "QR-Rechnung" } });
-  dok("Heizöl 2’800 Liter", "Keller Brennstoffe", RE, LI, `${J - 1}-10-02`, 2912, "R-18822", [], [I.dorf], { steuerjahr: J - 1, tags: ["Heizung", "Nebenkosten"] });
-  dok("Tankrevision", "Tanktech Musterwil", RE, LI, `${J}-05-11`, 890, "TT-5512", [], [I.dorf], { steuerjahr: J, zusammenfassung: "Tank gereinigt und geprüft, keine Mängel. Nächste Kontrolle in zehn Jahren." });
+  dok("Heizöl 2’800 Liter", "Keller Brennstoffe", RE, LI, `${J - 1}-10-02`, 2912, "R-18822", [], [I.dorf], { steuerjahr: J - 1, bezahlt_am: `${J - 1}-10-28`, tags: ["Heizung", "Nebenkosten"] });
+  dok("Tankrevision", "Tanktech Musterwil", RE, LI, `${J}-05-11`, 890, "TT-5512", [], [I.dorf], { steuerjahr: J, bezahlt_am: `${J}-06-08`, zusammenfassung: "Tank gereinigt und geprüft, keine Mängel. Nächste Kontrolle in zehn Jahren." });
   dok("Mietvertrag Wohnung 1. OG", "Lindenweg 4", "Vertrag", LI, `${J - 3}-04-01`, 1650, "", [P.thomas, P.ursula], [I.linden], { original_noetig: true, seiten: 4, zusammenfassung: "Unbefristeter Mietvertrag, CHF 1’650 pro Monat inklusive Nebenkosten. Kündbar mit drei Monaten Frist auf Ende März und September." });
   dok(`Nebenkostenabrechnung ${J - 1}`, "Lindenweg 4", "Kontoauszug", LI, `${J}-03-20`, 2140, "", [P.thomas], [I.linden], { steuerjahr: J - 1 });
   dok(`Zinsausweis Hypothek ${J - 1}`, "Kantonalbank Musterwil", "Steuerbeleg", ST, `${J}-01-12`, 10360, "H 44.901.2", [P.thomas, P.ursula], [I.linden], { vertrag_id: V.hypothek, steuerjahr: J - 1 });
@@ -69,7 +69,7 @@ export function demoDaten() {
   dok("Definitive Steuerveranlagung", "Steueramt Musterwil", "Bescheid", ST, `${J}-10-30`, 6420.35, "NP 118.204", [P.lea], [], { steuerjahr: J - 1, zusammenfassung: `Steuerbares Einkommen gemäss Deklaration. Einsprache innert 30 Tagen möglich.` });
   dok("Prämienübersicht Krankenkasse", "Santéa", "Police", VE, `${J}-10-15`, 342.4, "801.55.219", [P.lea], [], { vertrag_id: V.kkLea, zusammenfassung: "Franchise CHF 2’500, Modell Hausarzt. Die neue Prämie gilt ab Januar." });
   dok("Prämienübersicht Krankenkasse", "Santéa", "Police", VE, `${J}-10-15`, 468.9, "801.55.014", [P.thomas], [], { vertrag_id: V.kkThomas });
-  dok("Rechnung Zahnbehandlung", "Praxis am Bach", RE, "Gesundheit", `${J}-04-08`, 612, "4471", [P.nico], [], { steuerjahr: J, sichtbarkeit: "privat" });
+  dok("Rechnung Zahnbehandlung", "Praxis am Bach", RE, "Gesundheit", `${J}-04-08`, 612, "4471", [P.nico], [], { steuerjahr: J, bezahlt_am: `${J}-04-30`, sichtbarkeit: "privat" });
   dok("Handy-Abo Bestätigung", "Telnova", "Bestätigung", "Abo & Telekom", `${J}-02-02`, 49, "K-338201", [P.lea], [], { vertrag_id: V.handy });
   dok("Fahrzeugausweis", "Strassenverkehrsamt", "Ausweis", "Fahrzeug", `${J - 4}-11-03`, null, "ZZ 104 882", [P.thomas], [], { original_noetig: true, original_ort: "Handschuhfach" });
   dok("Jahresbeitrag Pannenhilfe", "Auto-Club Helvetia", RE, "Mitgliedschaft", `${J}-07-15`, 94, "2204 118", [P.thomas], [], { vertrag_id: V.club });
@@ -129,7 +129,7 @@ export function demoDaten() {
       return kopie({ haushalt: t.haushalte[0], mitglieder: t.mitglieder, personen: t.personen, immobilien: t.immobilien, spalten: t.spalten, vertraege: t.vertraege, dokumente: t.dokumente, fristen: t.fristen, ansichten: t.ansichten, nutzung: [{ kosten_usd: 1.84, aktion: "auslesen" }] });
     },
     async einfuegen(n, z) {
-      const vorgabe = n === "dokumente" ? { titel: "Neues Dokument", absender: "", typ: "", kategorie: "", datum: null, betrag: null, waehrung: "CHF", nummer: "", zusammenfassung: "", volltext: "", tags: [], personen: [], immobilien: [], vertrag_id: null, vertrag_vorschlag: null, steuerjahr: null, extras: {}, original_ort: "", original_noetig: false, notiz: "", unsicher: [], hinweis: "", sichtbarkeit: "familie", geloescht_am: null }
+      const vorgabe = n === "dokumente" ? { titel: "Neues Dokument", absender: "", typ: "", kategorie: "", datum: null, betrag: null, waehrung: "CHF", nummer: "", zusammenfassung: "", volltext: "", tags: [], personen: [], immobilien: [], vertrag_id: null, vertrag_vorschlag: null, steuerjahr: null, bezahlt_am: null, extras: {}, original_ort: "", original_noetig: false, notiz: "", unsicher: [], hinweis: "", sichtbarkeit: "familie", geloescht_am: null }
         : n === "vertraege" ? { notiz: "", status: "aktiv", sichtbarkeit: "familie", waehrung: "CHF" } : n === "fristen" ? { erledigt_am: null, dokument_id: null, vertrag_id: null } : n === "importe" ? { fertig: false, naechste_seite: 1 } : {};
       const neu = { id: id(), erstellt_von: ich.id, erstellt_am: new Date().toISOString(), ...vorgabe, ...kopie(z) };
       if (n === "dokumente") neu.datei_pfad = `${t.haushalte[0].id}/${neu.id}.pdf`;

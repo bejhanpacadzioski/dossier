@@ -128,6 +128,17 @@ export function dokument(app, [id]) {
     return feld(s.name, h("input", { type: s.typ === "datum" ? "date" : "text", inputmode: s.typ === "zahl" ? "decimal" : null, value: w ?? "", disabled: nurLesen, onchange: (e) => setzeX(s.typ === "zahl" ? liesZahl(e.target.value) : e.target.value.trim()) }));
   };
 
+  // Valutadatum der Zahlung: erledigt gleich die offene Zahlungsfrist dieses Dokuments
+  const zahlbar = () => !!d.bezahlt_am || ["Rechnung", "Mahnung", "Bescheid", "Kontoauszug"].includes(d.typ);
+  const bezahlt = async (tag) => {
+    if (tag && tag < "1950") return; // Jahr wird noch getippt
+    if (!(await setze({ bezahlt_am: tag || null })) || !tag) return;
+    const offen = S.fristen.filter((f) => f.dokument_id === d.id && f.art === "zahlung" && !f.erledigt_am);
+    for (const f of offen) await app.sichern("fristen", f.id, { erledigt_am: new Date().toISOString() });
+    if (offen.length) { fristenZeichnen(); melden("Bezahlt, Zahlungsfrist erledigt"); }
+  };
+  const valuta = h("div", { class: "paar", hidden: !zahlbar() }, feld("Bezahlt am (Valuta)", h("input", { type: "date", value: d.bezahlt_am ?? "", disabled: nurLesen, onchange: (e) => bezahlt(e.target.value) }), { unsicher: unsicher.has("bezahlt_am") }));
+
   const doppelt = moeglicheDuplikate(S, d);
   const nr = warte.findIndex((x) => x.id === d.id) + 1;
   const textBlock = h("details", { class: "volltext", ontoggle: async (e) => { if (e.target.open && !e.target.dataset.da) { e.target.dataset.da = 1; const p = e.target.querySelector("pre"); try { p.textContent = (await daten.volltext(d.id)) || "Kein Text erkannt."; } catch (f) { p.textContent = f.message; } } } }, h("summary", {}, "Erkannter Text"), h("pre", {}));
@@ -144,10 +155,11 @@ export function dokument(app, [id]) {
     h("datalist", { id: "absender-liste" }, [...new Set(S.dokumente.map((x) => x.absender).filter(Boolean))].sort().map((x) => h("option", { value: x }))),
     S.personen.length > 0 && gruppe("Personen", chips(S.personen, d.personen, (x) => setze({ personen: x }), nurLesen), { unsicher: unsicher.has("personen") }),
     S.immobilien.length > 0 && gruppe("Immobilien", chips(S.immobilien, d.immobilien, (x) => setze({ immobilien: x }), nurLesen), { unsicher: unsicher.has("immobilien") }),
-    h("div", { class: "paar" }, feld("Typ", wahl(["", ...TYPEN], d.typ, (x) => setze({ typ: x }), { disabled: nurLesen }), { unsicher: unsicher.has("typ") }),
+    h("div", { class: "paar" }, feld("Typ", wahl(["", ...TYPEN], d.typ, async (x) => { await setze({ typ: x }); valuta.hidden = !zahlbar(); }, { disabled: nurLesen }), { unsicher: unsicher.has("typ") }),
       feld("Kategorie", wahl([...new Set(["", ...S.haushalt.kategorien, d.kategorie])], d.kategorie, (x) => setze({ kategorie: x }), { disabled: nurLesen }), { unsicher: unsicher.has("kategorie") })),
     h("div", { class: "paar" }, feld(`Betrag in ${d.waehrung || "CHF"}`, h("input", { inputmode: "decimal", value: d.betrag === null ? "" : zahl(Number(d.betrag)), disabled: nurLesen, onchange: (e) => { const n = liesZahl(e.target.value); if (n === null && e.target.value.trim()) return melden("Bitte eine Zahl eingeben."); setze({ betrag: n }); } }), { unsicher: unsicher.has("betrag") }),
       feld("Nummer", eing("nummer"), { unsicher: unsicher.has("nummer") })),
+    valuta,
     vertragBlock,
     feld("Zusammenfassung", h("textarea", { rows: 3, disabled: nurLesen, onchange: (e) => setze({ zusammenfassung: e.target.value.trim() }) }, d.zusammenfassung)),
     S.spalten.length > 0 && h("div", { class: "paar" }, S.spalten.map(extra)),
