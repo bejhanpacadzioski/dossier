@@ -1,6 +1,6 @@
 // Dokumentliste mit Suche, Filtern, eigenen Spalten, Ansichten und Sammelbearbeitung
 import { h, icon, leeren, datum, zahl, mz, melden, dialog, fragen, geld } from "./hilf.js";
-import { TYPEN, marken, tags, steuerText, steuerWahl, chipsMehrere, zugeordnet, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen, verwiesen } from "./app.js";
+import { TYPEN, marken, tags, steuerText, steuerWahl, chipsMehrere, zugeordnet, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen, verwiesen, darfSehen } from "./app.js";
 import { alsZip } from "./export.js";
 
 const PASST = {
@@ -127,7 +127,7 @@ export function dokumente(app, _, p) {
     const spalten = def.filter((s) => s.fest || sichtbar.includes(s.k));
     if (!l.length) {
       leeren(tab, korb ? leer("Der Papierkorb ist leer", "Gelöschte Dokumente bleiben hier 30 Tage liegen.") : q ? leer("Nichts gefunden", `Zu «${q}» gibt es kein passendes Dokument. Versuche weniger Wörter oder einen Teil davon.`, h("a", { class: "knopf", href: `#/frage?f=${encodeURIComponent(q)}` }, "Archiv fragen"))
-        : aktiv.length ? leer("Keine Dokumente mit diesen Filtern", "Entferne einen Filter, um mehr zu sehen.", h("a", { class: "knopf", href: "#/dokumente" }, "Alle anzeigen")) : leer("Noch keine Dokumente", "Lade einen Scan hoch, um zu beginnen.", app.darf() && h("a", { class: "knopf knopf-haupt", href: "#/hinzufuegen" }, "Dokumente hinzufügen")));
+        : aktiv.length ? leer("Keine Dokumente mit diesen Filtern", "Entferne einen Filter, um mehr zu sehen.", h("a", { class: "knopf", href: "#/dokumente" }, "Alle anzeigen")) : !app.alles() && !app.darf() ? leer("Noch nichts freigegeben", "Ein Admin bestimmt unter Einstellungen, Konten, welche Unterlagen du siehst.") : leer("Noch keine Dokumente", "Lade einen Scan hoch, um zu beginnen.", app.darf() && h("a", { class: "knopf knopf-haupt", href: "#/hinzufuegen" }, "Dokumente hinzufügen")));
       return leeren(fuss);
     }
     const haken = (d) => h("input", { type: "checkbox", checked: markiert.has(d.id), "aria-label": `«${d.titel}» auswählen`, onchange: (e) => { e.target.checked ? markiert.add(d.id) : markiert.delete(d.id); leisteZeichnen(); } });
@@ -178,17 +178,17 @@ export function dokumente(app, _, p) {
     let blieb = 0; // wem damit die letzte Zuordnung fehlte
     for (const d of w) {
       let z = mit(d);
-      if (zugeordnet(d) && !zugeordnet({ ...d, ...z })) { z = {}; blieb++; }
+      if ((zugeordnet(d) && !zugeordnet({ ...d, ...z })) || !darfSehen(app.ich(), { ...d, ...z })) { z = {}; blieb++; }
       if (!Object.keys({ ...werte, ...z }).length) continue;
       if (await app.sichern("dokumente", d.id, { ...werte, ...z })) n++;
     }
-    markiert.clear(); zeichnen(); melden(`${mz(n, "Dokument", "Dokumente")} geändert.${blieb ? ` Bei ${blieb} blieb die Zuordnung, denn jedes Dokument braucht eine Person oder Immobilie.` : ""}`);
+    markiert.clear(); zeichnen(); melden(`${mz(n, "Dokument", "Dokumente")} geändert.${blieb ? ` Bei ${blieb} blieb die Zuordnung, denn jedes Dokument braucht eine Person oder Immobilie${app.alles() ? "" : ", die für dich freigegeben ist"}.` : ""}`);
   }
   const exportieren = (l) => alsZip(app, l, "Dossier-Export");
   async function spaltenWahl() {
     const an = new Set(sichtbar);
     await dialog("Spalten", h("div", { class: "haken-liste" }, def.filter((s) => !s.fest).map((s) => h("label", {}, h("input", { type: "checkbox", checked: an.has(s.k), onchange: (e) => { e.target.checked ? an.add(s.k) : an.delete(s.k); sichtbar = [...an]; merke("dossier-spalten", sichtbar); zeichnen(); } }), s.n))),
-      app.darf() ? [{ text: "Eigene Spalte anlegen", tun: () => { location.hash = "#/einstellungen/spalten"; } }] : []);
+      app.darf() && app.alles() ? [{ text: "Eigene Spalte anlegen", tun: () => { location.hash = "#/einstellungen/spalten"; } }] : []);
   }
 
   if (q) {

@@ -43,7 +43,7 @@ export function uebersicht(app) {
     leeren(rest,
       pr.length > 0 && h("a", { class: "pruef-hinweis", href: "#/pruefen" }, h("b", {}, fertig ? `${mz(fertig, "Dokument", "Dokumente")} prüfen` : `${mz(pr.length, "Dokument wird", "Dokumente werden")} ausgelesen`), icon("weiter")),
       regal(app),
-      !app.aktive().length && leer("Noch keine Dokumente", "Scanne einen Stapel als ein PDF und lade ihn hoch. Trennen, benennen und einordnen passiert von selbst.", app.darf() && h("a", { class: "knopf knopf-haupt", href: "#/hinzufuegen" }, "Dokumente hinzufügen")),
+      !app.aktive().length && !app.alles() && !app.darf() ? leer("Noch nichts freigegeben", "Ein Admin bestimmt unter Einstellungen, Konten, welche Unterlagen du siehst.") : !app.aktive().length && leer("Noch keine Dokumente", "Scanne einen Stapel als ein PDF und lade ihn hoch. Trennen, benennen und einordnen passiert von selbst.", app.darf() && h("a", { class: "knopf knopf-haupt", href: "#/hinzufuegen" }, "Dokumente hinzufügen")),
       h("div", { class: "zwei-spalten" },
         h("section", {}, h("h2", {}, h("a", { href: "#/fristen" }, "Als Nächstes")), naechste.length ? h("ul", { class: "liste" }, naechste.map((t) => fristZeile(app, t, async (f) => { await app.sichern("fristen", f.id, { erledigt_am: new Date().toISOString() }); })))
           : h("p", { class: "leise" }, "In den nächsten drei Monaten steht nichts an.")),

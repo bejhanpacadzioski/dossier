@@ -2,7 +2,7 @@
 import { h, icon, leeren, datum, geld, zahl, liesZahl, mb, mz, melden, dialog, fragen, dateiname, speichern, heute } from "./hilf.js";
 import * as pdf from "./pdf.js";
 import { dokumentAnlegen, dokumentAuslesen, dateiErsetzen } from "./import.js";
-import { TYPEN, ART, INTERVALL, chips, feld, gruppe, wahl, leer, dokZeile, steuerText, steuerWahl, kuendigung, zugeordnet } from "./app.js";
+import { TYPEN, ART, INTERVALL, chips, feld, gruppe, wahl, leer, dokZeile, steuerText, steuerWahl, kuendigung, zugeordnet, darfSehen } from "./app.js";
 import { fristZeile } from "./uebersicht.js";
 import { gegenstueck, reihenfolge, beideGezaehlt, bleibend, grund, blattText, fehltText, zusammenfuegen, trennenLassen } from "./teile.js";
 
@@ -22,10 +22,18 @@ export function dokument(app, [id]) {
   const warte = app.zuPruefen();
   const setze = async (w) => {
     const z = await app.sichern("dokumente", d.id, w);
-    if (z) { d = z; stand.textContent = "Gespeichert"; clearTimeout(stand._t); stand._t = setTimeout(() => { stand.textContent = ""; }, 1800); }
+    if (z) { d = z; seherZeigen(); stand.textContent = "Gespeichert"; clearTimeout(stand._t); stand._t = setTimeout(() => { stand.textContent = ""; }, 1800); }
     return z;
   };
   const stand = h("span", { class: "leise stand", role: "status" });
+  // Wer das Dokument mit der heutigen Zuordnung sieht
+  const seher = h("p", { class: "leise klein" });
+  const seherZeigen = () => {
+    if (S.mitglieder.length < 2) return;
+    const l = S.mitglieder.filter((m) => darfSehen(m, d)).map((m) => (m.user_id === S.ich.id ? "dich" : m.name || m.email));
+    seher.textContent = `Sichtbar ${l.length === 1 ? "nur " : ""}für ${l.join(", ").replace(/, ([^,]*)$/, " und $1")}.`;
+  };
+  seherZeigen();
   const nurLesen = aus || d.status === "analyse";
   const eing = (k, eig = {}) => h("input", { value: d[k] ?? "", disabled: nurLesen, ...eig, onchange: (e) => setze({ [k]: e.target.value.trim() }) });
 
@@ -112,6 +120,7 @@ export function dokument(app, [id]) {
   const zuordnen = (w) => {
     const neu = { ...auswahl, ...w };
     if (!pruefen && !zugeordnet(neu)) { melden("Jedes Dokument braucht mindestens eine Person oder Immobilie. Wähle zuerst die neue aus."); return false; }
+    if (!darfSehen(app.ich(), { ...d, ...neu })) { melden("Damit würdest du das Dokument selbst nicht mehr sehen. Lass mindestens eine Person oder Immobilie, die für dich freigegeben ist."); return false; }
     Object.assign(auswahl, w); if (zugeordnet(auswahl)) pflicht.hidden = true;
     return setze(w);
   };
@@ -206,6 +215,7 @@ export function dokument(app, [id]) {
     h("datalist", { id: "ort-liste" }, [...new Set(S.dokumente.map((x) => x.original_ort).filter(Boolean))].map((x) => h("option", { value: x }))),
     h("label", { class: "haken-zeile" }, h("input", { type: "checkbox", checked: d.original_noetig, disabled: nurLesen, onchange: (e) => setze({ original_noetig: e.target.checked }) }), h("span", {}, "Papier aufbewahren", h("small", {}, "Bei Urkunden, Ausweisen und unterschriebenen Verträgen"))),
     d.erstellt_von === S.ich.id && h("label", { class: "haken-zeile" }, h("input", { type: "checkbox", checked: d.sichtbarkeit === "privat", disabled: nurLesen, onchange: (e) => setze({ sichtbarkeit: e.target.checked ? "privat" : "familie" }) }), h("span", {}, "Nur für mich sichtbar", h("small", {}, "Andere Konten sehen das Dokument nicht"))),
+    seher,
     fristBlock,
     feld("Notiz", h("textarea", { rows: 2, disabled: nurLesen, onchange: (e) => setze({ notiz: e.target.value.trim() }) }, d.notiz)),
     textBlock,

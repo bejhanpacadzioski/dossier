@@ -22,6 +22,7 @@ const app = {
   ich: () => app.S.mitglieder.find((m) => m.user_id === app.S.ich.id),
   darf: () => app.ich()?.rolle !== "leser",
   admin: () => app.ich()?.rolle === "admin",
+  alles: () => siehtAlles(app.ich()),
   gehe(hash) { if (location.hash === hash) app.zeichnen(); else location.hash = hash; },
   uebernehmen(tabelle, zeile) {
     if (!zeile) return;
@@ -100,6 +101,10 @@ export const gruppe = (name, inhalt, eig = {}) => h("div", { class: `feld ${eig.
 export const wahl = (optionen, wert, aendern, eig = {}) => h("select", { value: wert ?? "", onchange: (e) => aendern(e.target.value), ...eig }, optionen.map((o) => (Array.isArray(o) ? h("option", { value: o[0] }, o[1]) : h("option", { value: o }, o || "–"))));
 export const kopf = (titel, ...rechts) => h("header", { class: "seiten-kopf" }, h("h1", {}, titel), h("div", { class: "reihe" }, rechts));
 export const leer = (titel, text, ...knoepfe) => h("div", { class: "leer" }, h("h2", {}, titel), h("p", {}, text), h("div", { class: "reihe" }, knoepfe));
+// Freigaben: dieselbe Regel wie in der Datenbank, hier nur zum Anzeigen. Durchgesetzt wird sie dort.
+export const siehtAlles = (m) => m?.rolle === "admin" || m?.alles_sehen !== false;
+export const darfSehen = (m, d) => d.erstellt_von === m.user_id || (d.sichtbarkeit !== "privat" && (siehtAlles(m)
+  || d.personen.some((i) => m.frei_personen.includes(i)) || d.immobilien.some((i) => m.frei_immobilien.includes(i))));
 // Jedes abgelegte Dokument gehört mindestens einer Person oder einer Immobilie
 export const zugeordnet = (d) => d.personen.length + d.immobilien.length > 0;
 export const steuerText = (jahr) => (jahr ? `Steuerrelevant ${jahr}` : "Nicht steuerrelevant");

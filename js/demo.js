@@ -15,7 +15,7 @@ export function demoDaten() {
   const alle = Object.values(P);
   const t = {
     haushalte: [{ id: id(), name: "Familie Brunner", sparmodus: false, ki_limit_usd: 20, kategorien: ["Versicherung", "Liegenschaft", "Steuern", "Bank & Vorsorge", "Gesundheit", "Arbeit & Lohn", "Ausbildung", "Fahrzeug", "Mitgliedschaft", "Abo & Telekom", "Behörden & Ausweise", "Kauf & Garantie", "Reisen", "Sonstiges"] }],
-    mitglieder: [{ user_id: ich.id, name: "Lea", email: ich.email, rolle: "admin" }, { user_id: id(), name: "Ursula", email: "ursula@beispiel.ch", rolle: "leser" }],
+    mitglieder: [{ user_id: ich.id, name: "Lea", email: ich.email, rolle: "admin", alles_sehen: true, frei_personen: [], frei_immobilien: [] }, { user_id: id(), name: "Ursula", email: "ursula@beispiel.ch", rolle: "leser", alles_sehen: false, frei_personen: [P.ursula], frei_immobilien: [I.linden] }],
     personen: [
       { id: P.lea, name: "Lea", beziehung: "Ich", aliase: ["Lea Brunner", "L. Brunner"], farbe: "gruen", reihenfolge: 0 },
       { id: P.thomas, name: "Thomas", beziehung: "Vater", aliase: ["Thomas Brunner"], farbe: "blau", reihenfolge: 1 },
@@ -212,7 +212,7 @@ export function demoDaten() {
         const d = treffer[0];
         return { antwort: `${d.absender}, «${d.titel}» vom ${datum(d.datum)}${d.betrag ? `: ${geld(d.betrag)}` : ""}. ${d.zusammenfassung} Diese Antwort ist in der Demo zusammengesetzt. In deiner Installation liest Claude die Dokumente und formuliert sie selbst.`, quellen: treffer.map((x) => x.id) };
       }
-      if (aktion === "konto_anlegen") { t.mitglieder.push({ user_id: id(), name: e.name, email: e.email, rolle: e.rolle }); return { passwort: "demo-demo-demo-demo" }; }
+      if (aktion === "konto_anlegen") { t.mitglieder.push({ user_id: id(), name: e.name, email: e.email, rolle: e.rolle, alles_sehen: false, frei_personen: [], frei_immobilien: [] }); return { passwort: "demo-demo-demo-demo" }; }
       if (aktion === "konto_entfernen") { t.mitglieder = t.mitglieder.filter((m) => m.user_id !== e.user_id); return { ok: true }; }
       if (aktion === "passwort_neu") return { passwort: "demo-demo-demo-demo" };
       return { ok: true };

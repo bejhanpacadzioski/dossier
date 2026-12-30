@@ -1,5 +1,5 @@
 import { h, icon, leeren, mz, mb, melden, dialog, fragen, zahl, glatt } from "./hilf.js";
-import { kopf, codeFeld, feld, gruppe, wahl, leer, FARBEN, farbeVon } from "./app.js";
+import { kopf, codeFeld, feld, gruppe, wahl, chips, leer, siehtAlles, darfSehen, FARBEN, farbeVon } from "./app.js";
 import { alsZip, ordnerMoeglich, ordnerSichern, gemerkterOrdner } from "./export.js";
 
 const TEILE = [["familie", "Personen"], ["immobilien", "Immobilien"], ["spalten", "Eigene Spalten"], ["kategorien", "Kategorien"], ["sicherung", "Sicherung"], ["konten", "Konten"], ["ki", "KI und Kosten"], ["konto", "Mein Konto"]];
@@ -16,7 +16,7 @@ export function einstellungen(app, [teil = "familie"]) {
 const farbwahl = (wert, aendern) => { const el = h("div", { class: "farben" }, FARBEN.map((f) => h("button", { type: "button", "aria-label": f, "aria-pressed": String(f === wert), style: { background: `var(--o-${f})` }, onclick: (e) => { el.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); aendern(f); } }))); return el; };
 
 function listeVon(app, tabelle, { zeile, bearbeiten, neu, text }) {
-  const aus = !app.darf();
+  const aus = !app.darf() || !app.alles();
   return [h("p", { class: "leise" }, text),
     h("div", { class: "liste" }, app.S[tabelle].map((z) => h("button", { class: "eintrag", disabled: aus, onclick: () => bearbeiten(z) }, zeile(z), !aus && icon("weiter")))),
     !aus && h("button", { class: "knopf", onclick: () => bearbeiten(null) }, icon("plus"), neu)];
@@ -94,21 +94,54 @@ function sicherung(app) {
     h("h2", {}, "Papierkorb"), h("p", { class: "leise" }, "Gelöschte Dokumente bleiben 30 Tage im Papierkorb."), h("a", { class: "knopf", href: "#/dokumente?korb=1" }, `Papierkorb öffnen (${app.S.dokumente.filter((x) => x.geloescht_am).length})`)];
 }
 
+const kleinMail = (x) => String(x || "").trim().toLowerCase();
 function passwortZeigen(titel, email, passwort) {
   return dialog(titel, h("div", { class: "formular" }, h("p", {}, "Gib diese Angaben persönlich weiter. Das Passwort wird nur jetzt angezeigt."), h("p", {}, h("b", {}, email), h("br"), h("code", {}, passwort)), h("p", { class: "leise" }, "Nach dem ersten Anmelden unter Einstellungen, Mein Konto ein eigenes Passwort setzen.")), [{ text: "Fertig", art: "knopf knopf-haupt", wert: true }]);
+}
+// Was ein Konto sieht, in Worten
+const sichtText = (S, m) => {
+  if (siehtAlles(m)) return "Sieht alle gemeinsamen Unterlagen";
+  const n = [...S.personen.filter((p) => m.frei_personen.includes(p.id)), ...S.immobilien.filter((i) => m.frei_immobilien.includes(i.id))].map((z) => z.name);
+  return n.length ? `Sieht nur ${n.join(", ")}` : "Sieht noch nichts";
+};
+async function freigeben(app, m) {
+  const { S } = app, wer = m.name || m.email;
+  const w = { alles_sehen: siehtAlles(m), frei_personen: [...m.frei_personen], frei_immobilien: [...m.frei_immobilien] };
+  const auswahl = h("div", { class: "formular" }), folge = h("div", { class: "freigabe-folge", role: "status" });
+  const zeigen = () => {
+    auswahl.hidden = w.alles_sehen;
+    const neu = { ...m, ...w }, alle = app.aktive().filter((d) => d.sichtbarkeit !== "privat" || d.erstellt_von === m.user_id), l = alle.filter((d) => darfSehen(neu, d));
+    const vert = S.vertraege.filter((v) => darfSehen(neu, v)).length;
+    leeren(folge, h("p", {}, h("b", {}, `${wer} sieht damit ${l.length} von ${mz(alle.length, "Dokument", "Dokumenten")}`), S.vertraege.length > 0 && ` und ${vert} von ${mz(S.vertraege.length, "Vertrag", "Verträgen")}`, "."),
+      l.length > 0 && !w.alles_sehen && h("details", { class: "hier" }, h("summary", {}, "Dokumente anzeigen"), h("ul", {}, l.slice().sort((a, b) => a.titel.localeCompare(b.titel, "de")).map((d) => h("li", {}, d.titel, d.absender && h("span", { class: "leise" }, `, ${d.absender}`))))));
+  };
+  leeren(auswahl,
+    S.personen.length > 0 && gruppe("Personen", chips(S.personen, w.frei_personen, (x) => { w.frei_personen = x; zeigen(); })),
+    S.immobilien.length > 0 && gruppe("Immobilien", chips(S.immobilien, w.frei_immobilien, (x) => { w.frei_immobilien = x; zeigen(); })),
+    h("p", { class: "leise klein" }, "Gehört ein Dokument mehreren, genügt eine freigegebene Person oder Immobilie. Selbst hochgeladene Dokumente sieht das Konto immer."));
+  zeigen();
+  return dialog(`Was sieht ${wer}?`, h("div", { class: "formular" },
+    feld("Zugriff", wahl([["frei", "Nur freigegebene Unterlagen"], ["alles", "Alle gemeinsamen Unterlagen"]], w.alles_sehen ? "alles" : "frei", (x) => { w.alles_sehen = x === "alles"; zeigen(); })), auswahl, folge),
+  [{ text: "Speichern", art: "knopf knopf-haupt", tun: async () => { Object.assign(m, await app.daten.aendern("mitglieder", m.user_id, w, "user_id")); melden("Freigabe gespeichert"); return true; } }]);
 }
 function konten(app) {
   const { S } = app, admin = app.admin();
   const neu = async () => {
     const n = h("input", {}), e = h("input", { type: "email" }); let rolle = "leser", aus;
     await dialog("Konto anlegen", h("div", { class: "formular" }, feld("Name", n), feld("E-Mail", e), feld("Rechte", wahl(Object.entries(ROLLE), rolle, (x) => { rolle = x; }))), [{ text: "Anlegen", art: "knopf knopf-haupt", tun: async () => { aus = await app.daten.ki("konto_anlegen", { name: n.value, email: e.value, rolle }); } }]);
-    if (aus) { await app.neuLaden(); app.zeichnen(); await passwortZeigen("Konto angelegt", e.value, aus.passwort); }
+    if (!aus) return;
+    // Ein neues Konto sieht nichts, bis hier etwas freigegeben ist
+    try { await app.neuLaden(); const m = app.S.mitglieder.find((x) => kleinMail(x.email) === kleinMail(e.value)); if (m && m.rolle !== "admin") await freigeben(app, m); app.zeichnen(); }
+    catch (f) { melden(f.message); }
+    await passwortZeigen("Konto angelegt", e.value, aus.passwort);
   };
-  return [h("p", { class: "leise" }, "Alle Konten sehen die gemeinsamen Dokumente. Was als «Nur für mich» markiert ist, sieht nur das eigene Konto."),
-    h("div", { class: "liste" }, S.mitglieder.map((m) => h("div", { class: "eintrag" }, h("span", {}, h("b", {}, m.name || m.email), h("small", {}, m.email)),
-      admin && m.user_id !== S.ich.id ? h("span", { class: "reihe" }, wahl(Object.entries(ROLLE), m.rolle, async (x) => { try { Object.assign(m, await app.daten.aendern("mitglieder", m.user_id, { rolle: x }, "user_id")); melden("Gespeichert"); } catch (f) { melden(f.message); app.zeichnen(); } }, { "aria-label": `Rechte von ${m.name || m.email}` }),
+  return [h("p", { class: "leise" }, admin ? "Bestimme für jedes Konto, welche Unterlagen es sieht. Ein neues Konto sieht nichts, bis du etwas freigibst. Was als «Nur für mich» markiert ist, sieht nur, wer es hochgeladen hat." : "Ein Admin bestimmt, welche Unterlagen jedes Konto sieht."),
+    h("div", { class: "liste" }, S.mitglieder.map((m) => h("div", { class: "eintrag konto" }, h("span", {}, h("b", {}, m.name || m.email), h("small", {}, m.email)),
+      admin && m.user_id !== S.ich.id ? h("span", { class: "reihe" }, wahl(Object.entries(ROLLE), m.rolle, async (x) => { try { Object.assign(m, await app.daten.aendern("mitglieder", m.user_id, { rolle: x }, "user_id")); melden("Gespeichert"); app.zeichnen(); } catch (f) { melden(f.message); app.zeichnen(); } }, { "aria-label": `Rechte von ${m.name || m.email}` }),
         h("button", { class: "knopf-text", onclick: async () => { const was = await dialog("Zugang zurücksetzen", h("p", {}, `Das bisherige Passwort von ${m.name || m.email} gilt danach nicht mehr. Bei einem verlorenen Handy setze auch die Zwei-Faktor-Anmeldung zurück.`), [{ text: "Passwort und Zwei-Faktor", wert: "beides" }, { text: "Nur Passwort", art: "knopf knopf-haupt", wert: "passwort" }]); if (was) { try { const r = await app.daten.ki("passwort_neu", { user_id: m.user_id, faktoren: was === "beides" }); await passwortZeigen("Neues Passwort", m.email, r.passwort); } catch (f) { melden(f.message); } } } }, "Zugang"),
-        h("button", { class: "knopf-icon", "aria-label": "Konto entfernen", onclick: async () => { if (await fragen("Konto entfernen?", `${m.name || m.email} kann sich danach nicht mehr anmelden. Die gemeinsamen Dokumente bleiben.`, "Entfernen", true)) { try { await app.daten.ki("konto_entfernen", { user_id: m.user_id }); await app.neuLaden(); app.zeichnen(); } catch (f) { melden(f.message); } } } }, icon("korb"))) : h("span", { class: "leise" }, ROLLE[m.rolle])))),
+        h("button", { class: "knopf-icon", "aria-label": "Konto entfernen", onclick: async () => { if (await fragen("Konto entfernen?", `${m.name || m.email} kann sich danach nicht mehr anmelden. Die gemeinsamen Dokumente bleiben.`, "Entfernen", true)) { try { await app.daten.ki("konto_entfernen", { user_id: m.user_id }); await app.neuLaden(); app.zeichnen(); } catch (f) { melden(f.message); } } } }, icon("korb"))) : h("span", { class: "leise" }, ROLLE[m.rolle]),
+      admin && m.rolle !== "admin" ? h("button", { class: "freigabe", onclick: async () => { if (await freigeben(app, m)) app.zeichnen(); } }, icon("schloss", { class: "ic klein" }), h("span", {}, sichtText(S, m)), h("b", {}, "Ändern"))
+        : h("span", { class: "freigabe" }, icon("schloss", { class: "ic klein" }), h("span", {}, sichtText(S, m)))))),
     admin && h("button", { class: "knopf", onclick: neu }, icon("plus"), "Konto anlegen")];
 }
 function ki(app) {
@@ -152,7 +185,7 @@ function zweiFaktor(app) {
 }
 function konto(app) {
   const a = h("input", { type: "password", autocomplete: "new-password" }), b = h("input", { type: "password", autocomplete: "new-password" });
-  return [h("p", {}, "Angemeldet als ", h("b", {}, app.S.ich.email)), h("h2", {}, "Passwort ändern"),
+  return [h("p", {}, "Angemeldet als ", h("b", {}, app.S.ich.email)), !app.alles() && h("p", { class: "leise" }, `${sichtText(app.S, app.ich()).replace(/^Sieht/, "Dein Konto sieht")}. Selbst hochgeladene Dokumente siehst du immer. Ein Admin kann das ändern.`), h("h2", {}, "Passwort ändern"),
     h("form", { class: "formular", onsubmit: async (e) => { e.preventDefault(); if (a.value.length < 10) return melden("Nimm mindestens 10 Zeichen."); if (a.value !== b.value) return melden("Die beiden Passwörter sind verschieden."); try { await app.daten.passwort(a.value); a.value = b.value = ""; melden("Passwort geändert. Andere Geräte sind abgemeldet."); } catch (f) { melden(f.message); } } },
       h("input", { type: "email", autocomplete: "username", value: app.S.ich.email, hidden: true }), feld("Neues Passwort", a), feld("Nochmals", b), h("button", { class: "knopf" }, "Passwort ändern")),
     h("h2", {}, "Zwei-Faktor-Anmeldung"), zweiFaktor(app),
