@@ -1,6 +1,6 @@
 // Dokumentliste mit Suche, Filtern, eigenen Spalten, Ansichten und Sammelbearbeitung
 import { h, icon, leeren, datum, zahl, mz, melden, dialog, fragen, geld } from "./hilf.js";
-import { TYPEN, marken, tags, chips, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen } from "./app.js";
+import { TYPEN, marken, tags, steuerText, steuerWahl, chips, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen } from "./app.js";
 import { alsZip } from "./export.js";
 
 const PASST = {
@@ -8,7 +8,7 @@ const PASST = {
   kategorie: (d, w) => d.kategorie === w,
   typ: (d, w) => d.typ === w,
   jahr: (d, w) => (d.datum || "").startsWith(w),
-  steuer: (d, w) => String(d.steuerjahr) === w,
+  steuer: (d, w) => (w === "ja" ? !!d.steuerjahr : w === "nein" ? !d.steuerjahr : String(d.steuerjahr) === w),
   status: (d, w) => (w === "original" ? d.original_noetig : w === "privat" ? d.sichtbarkeit === "privat" : w === "pruefen" ? d.status !== "abgelegt" : true),
   vertrag: (d, w) => d.vertrag_id === w,
   immobilie: (d, w) => d.immobilien.includes(w),
@@ -27,7 +27,7 @@ export function spaltenDef(S) {
     { k: "betrag", n: "Betrag", w: (d) => (d.betrag === null ? null : Number(d.betrag)), z: (d) => (d.betrag === null ? "" : betragKurz(d)), zahl: true, std: true },
     { k: "nummer", n: "Nummer", w: text("nummer") },
     { k: "vertrag", n: "Vertrag", w: (d) => S.vertraege.find((v) => v.id === d.vertrag_id)?.name || "" },
-    { k: "steuerjahr", n: "Steuerjahr", w: (d) => d.steuerjahr, zahl: true },
+    { k: "steuerjahr", n: "Steuerrelevant", w: (d) => d.steuerjahr, zahl: true },
     { k: "original_ort", n: "Original liegt", w: text("original_ort") },
     { k: "tags", n: "Tags", w: (d) => d.tags.join(", ") },
     ...S.spalten.map((s) => ({ k: `x:${s.schluessel}`, n: s.name, w: (d) => d.extras?.[s.schluessel] ?? "", zahl: s.typ === "zahl", std: true,
@@ -60,9 +60,9 @@ export function dokumente(app, _, p) {
   const auswahl = {
     person: ["Person", [...S.personen.map((x) => [x.id, x.name]), ["gemeinsam", "Gemeinsam"], ["ohne", "Ohne Zuordnung"]]],
     kategorie: ["Kategorie", paare(S.haushalt.kategorien)],
+    steuer: ["Steuerrelevant", [...einzig((d) => d.steuerjahr).map((j) => [j, steuerText(j)]), ["ja", "Alle Jahre"], ["nein", steuerText()]]],
     typ: ["Typ", paare(TYPEN)],
     jahr: ["Jahr", paare(einzig((d) => d.datum?.slice(0, 4)))],
-    steuer: ["Steuerjahr", paare(einzig((d) => d.steuerjahr))],
     status: ["Status", [["pruefen", "Zu prüfen"], ["original", "Original aufbewahren"], ["privat", "Nur für mich"]]],
     immobilie: ["Immobilie", S.immobilien.map((x) => [x.id, x.name])],
   };
@@ -139,7 +139,7 @@ export function dokumente(app, _, p) {
       h("div", { class: "tabelle-rahmen nur-gross" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { class: "haken" }, h("input", { type: "checkbox", "aria-label": "Alle auswählen", checked: l.every((d) => markiert.has(d.id)), onchange: (e) => { l.forEach((d) => (e.target.checked ? markiert.add(d.id) : markiert.delete(d.id))); zeichnen(); } })),
         spalten.map((s) => { const an = sort.replace("-", "") === s.k; return h("th", { class: s.zahl ? "zahl" : "", "aria-sort": an ? (sort[0] === "-" ? "descending" : "ascending") : null }, h("button", { onclick: () => { sort = sort === s.k ? `-${s.k}` : s.k; zeichnen(); } }, s.n)); }))),
       h("tbody", {}, teil.map((d) => h("tr", { onclick: (e) => { if (!e.target.closest("a,input,button")) app.gehe(`#/dokument/${d.id}`); } }, h("td", { class: "haken" }, haken(d)),
-        spalten.map((s) => h("td", { class: `${s.zahl ? "zahl" : ""} sp-${s.k.replace(/\W/g, "-")}` }, s.k === "titel" ? [h("span", { class: "titel-zeile" }, d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" }), h("a", { class: "titel-link", title: d.titel, href: `#/dokument/${d.id}` }, d.titel), d.status !== "abgelegt" && h("span", { class: "stempel" }, { analyse: "wird gelesen", fehler: "Fehler" }[d.status] ?? "prüfen"), tags(d, korb ? null : ziel)), ausschnitt(d) && h("span", { class: "dok-ausschnitt" }, ausschnitt(d))] : s.z ? s.z(d) : s.w(d)))))))),
+        spalten.map((s) => h("td", { class: `${s.zahl ? "zahl" : ""} sp-${s.k.replace(/\W/g, "-")}` }, s.k === "titel" ? [h("span", { class: "titel-zeile" }, d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" }), h("a", { class: "titel-link", title: d.titel, href: `#/dokument/${d.id}` }, d.titel), d.status !== "abgelegt" && h("span", { class: "stempel" }, { analyse: "wird gelesen", fehler: "Fehler" }[d.status] ?? "prüfen"), h("span", { class: "tag-gruppe" }, tags(d, korb ? null : ziel))), ausschnitt(d) && h("span", { class: "dok-ausschnitt" }, ausschnitt(d))] : s.z ? s.z(d) : s.w(d)))))))),
       h("div", { class: "liste nur-klein" }, teil.map((d) => dokZeile(S, d, ausschnitt(d)))),
       l.length > menge && h("button", { class: "knopf breit", onclick: () => { menge += 200; zeichnen(); } }, `Weitere ${Math.min(200, l.length - menge)} anzeigen`));
     leisteZeichnen();
@@ -165,11 +165,11 @@ export function dokumente(app, _, p) {
       S.immobilien.length > 0 && gruppe("Immobilien", chips(S.immobilien, [], (x) => { neu.immobilien = x; })),
       feld("Kategorie", wahl([["", "unverändert"], ...S.haushalt.kategorien], "", (x) => { neu.kategorie = x; })),
       feld("Vertrag", wahl([["", "unverändert"], ...S.vertraege.map((x) => [x.id, `${x.name} (${x.anbieter})`])], "", (x) => { neu.vertrag_id = x; })),
-      feld("Steuerjahr", wahl([["", "unverändert"], ...Array.from({ length: 8 }, (_, i) => String(new Date().getFullYear() + 1 - i))], "", (x) => { neu.steuerjahr = x; })),
+      feld("Für die Steuern", wahl([["", "unverändert"], ...steuerWahl(), ["0", steuerText()]], "", (x) => { neu.steuerjahr = x; })),
       feld("Original liegt", ort)), [{ text: "Übernehmen", art: "knopf knopf-haupt", wert: true }]);
     if (!ok) return;
     if (ort.value.trim()) neu.original_ort = ort.value.trim();
-    const werte = Object.fromEntries(Object.entries(neu).filter(([, x]) => (Array.isArray(x) ? x.length : x)).map(([k, x]) => [k, k === "steuerjahr" ? Number(x) : x]));
+    const werte = Object.fromEntries(Object.entries(neu).filter(([, x]) => (Array.isArray(x) ? x.length : x)).map(([k, x]) => [k, k === "steuerjahr" ? Number(x) || null : x]));
     if (!Object.keys(werte).length) return;
     let n = 0;
     for (const d of w) if (await app.sichern("dokumente", d.id, werte)) n++;

@@ -2,7 +2,7 @@
 import { h, icon, leeren, datum, geld, zahl, liesZahl, mb, mz, melden, dialog, fragen, dateiname, speichern, heute } from "./hilf.js";
 import * as pdf from "./pdf.js";
 import { dokumentAnlegen, dokumentAuslesen, dateiErsetzen } from "./import.js";
-import { TYPEN, ART, INTERVALL, chips, feld, gruppe, wahl, leer, dokZeile, kuendigung } from "./app.js";
+import { TYPEN, ART, INTERVALL, chips, feld, gruppe, wahl, leer, dokZeile, steuerText, steuerWahl, kuendigung } from "./app.js";
 import { fristZeile } from "./uebersicht.js";
 
 const kennung = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -130,7 +130,6 @@ export function dokument(app, [id]) {
 
   const doppelt = moeglicheDuplikate(S, d);
   const nr = warte.findIndex((x) => x.id === d.id) + 1;
-  const jahr = new Date().getFullYear();
   const textBlock = h("details", { class: "volltext", ontoggle: async (e) => { if (e.target.open && !e.target.dataset.da) { e.target.dataset.da = 1; const p = e.target.querySelector("pre"); try { p.textContent = (await daten.volltext(d.id)) || "Kein Text erkannt."; } catch (f) { p.textContent = f.message; } } } }, h("summary", {}, "Erkannter Text"), h("pre", {}));
 
   const formular = h("div", { class: "akte-felder" },
@@ -152,7 +151,7 @@ export function dokument(app, [id]) {
     vertragBlock,
     feld("Zusammenfassung", h("textarea", { rows: 3, disabled: nurLesen, onchange: (e) => setze({ zusammenfassung: e.target.value.trim() }) }, d.zusammenfassung)),
     S.spalten.length > 0 && h("div", { class: "paar" }, S.spalten.map(extra)),
-    h("div", { class: "paar" }, feld("Steuerjahr", wahl([["", "Nicht für die Steuern"], ...[...new Set([d.steuerjahr, ...Array.from({ length: 10 }, (_, i) => jahr + 1 - i)])].filter(Boolean).sort((a, b) => b - a).map(String)], d.steuerjahr ? String(d.steuerjahr) : "", (x) => setze({ steuerjahr: x ? Number(x) : null }), { disabled: nurLesen }), { unsicher: unsicher.has("steuerjahr") }),
+    h("div", { class: "paar" }, feld("Für die Steuern", wahl([["", steuerText()], ...steuerWahl(d.steuerjahr)], d.steuerjahr ? String(d.steuerjahr) : "", (x) => setze({ steuerjahr: x ? Number(x) : null }), { disabled: nurLesen }), { unsicher: unsicher.has("steuerjahr") }),
       feld("Original liegt", eing("original_ort", { list: "ort-liste", placeholder: "z. B. Ordner 3" }))),
     h("datalist", { id: "ort-liste" }, [...new Set(S.dokumente.map((x) => x.original_ort).filter(Boolean))].map((x) => h("option", { value: x }))),
     h("label", { class: "haken-zeile" }, h("input", { type: "checkbox", checked: d.original_noetig, disabled: nurLesen, onchange: (e) => setze({ original_noetig: e.target.checked }) }), h("span", {}, "Papier aufbewahren", h("small", {}, "Bei Urkunden, Ausweisen und unterschriebenen Verträgen"))),

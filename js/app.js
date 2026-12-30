@@ -83,9 +83,12 @@ export const gruppe = (name, inhalt, eig = {}) => h("div", { class: `feld ${eig.
 export const wahl = (optionen, wert, aendern, eig = {}) => h("select", { value: wert ?? "", onchange: (e) => aendern(e.target.value), ...eig }, optionen.map((o) => (Array.isArray(o) ? h("option", { value: o[0] }, o[1]) : h("option", { value: o }, o || "–"))));
 export const kopf = (titel, ...rechts) => h("header", { class: "seiten-kopf" }, h("h1", {}, titel), h("div", { class: "reihe" }, rechts));
 export const leer = (titel, text, ...knoepfe) => h("div", { class: "leer" }, h("h2", {}, titel), h("p", {}, text), h("div", { class: "reihe" }, knoepfe));
-// Kategorie und Typ als kleine Tags. Mit «ziel» werden sie zu Links, die danach filtern.
-export const tags = (d, ziel) => [["kategorie", d.kategorie], ["typ", d.typ === d.kategorie ? "" : d.typ]].filter(([, w]) => w)
-  .map(([k, w]) => h(ziel ? "a" : "span", { class: `tag tag-${k}`, href: ziel && ziel({ [k]: w }), title: ziel && `Nur ${w} zeigen` }, w));
+export const steuerText = (jahr) => (jahr ? `Steuerrelevant ${jahr}` : "Nicht steuerrelevant");
+// Jahre zum Auswählen: nächstes Jahr bis neun Jahre zurück, dazu ein bereits gesetztes
+export const steuerWahl = (gesetzt) => [...new Set([gesetzt, ...Array.from({ length: 11 }, (_, i) => new Date().getFullYear() + 1 - i)])].filter(Boolean).sort((a, b) => b - a).map((j) => [String(j), steuerText(j)]);
+// Kategorie, Typ und Steuerjahr als kleine Tags. Mit «ziel» werden sie zu Links, die danach filtern.
+export const tags = (d, ziel) => [["kategorie", d.kategorie], ["typ", d.typ === d.kategorie ? "" : d.typ], ["steuer", d.steuerjahr && String(d.steuerjahr), d.steuerjahr && steuerText(d.steuerjahr)]].filter(([, w]) => w)
+  .map(([k, w, t = w]) => h(ziel ? "a" : "span", { class: `tag tag-${k}`, href: ziel && ziel({ [k]: w }), title: ziel && `Nur ${t} zeigen` }, t));
 export const dokZeile = (S, d, ausschnitt) => h("a", { class: "dok-zeile", href: `#/dokument/${d.id}` },
   h("span", { class: "dok-titel", title: d.titel }, d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" }), d.titel),
   h("span", { class: "dok-meta" }, h("span", { class: "dok-neben" }, d.datum && h("span", { class: "dok-datum" }, d.datum.slice(2).split("-").reverse().join(".")), d.absender), marken(S, d), tags(d)),
