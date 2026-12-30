@@ -1,6 +1,6 @@
 // Dokumentliste mit Suche, Filtern, eigenen Spalten, Ansichten und Sammelbearbeitung
 import { h, icon, leeren, datum, zahl, mz, melden, dialog, fragen, geld } from "./hilf.js";
-import { TYPEN, marken, tags, steuerText, steuerWahl, chips, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen } from "./app.js";
+import { TYPEN, marken, tags, steuerText, steuerWahl, chipsMehrere, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen } from "./app.js";
 import { alsZip } from "./export.js";
 
 const PASST = {
@@ -159,21 +159,23 @@ export function dokumente(app, _, p) {
 
   // Leere Felder bleiben unverändert
   async function sammeln(w) {
-    const neu = {};
+    const neu = {}, zu = {};
     const ort = h("input", { placeholder: "unverändert" });
     const ok = await dialog(`${mz(w.length, "Dokument", "Dokumente")} zuordnen`, h("div", { class: "formular" },
-      S.personen.length > 0 && gruppe("Personen", chips(S.personen, [], (x) => { neu.personen = x; }), { hilfe: "Ersetzt die bisherige Zuordnung." }),
-      S.immobilien.length > 0 && gruppe("Immobilien", chips(S.immobilien, [], (x) => { neu.immobilien = x; })),
+      S.personen.length > 0 && gruppe("Personen", chipsMehrere(S.personen, w.map((d) => d.personen), (x) => { zu.personen = x; }), { hilfe: "Jede Person einzeln an- oder abwählen. Wen du nicht antippst, der bleibt unverändert." }),
+      S.immobilien.length > 0 && gruppe("Immobilien", chipsMehrere(S.immobilien, w.map((d) => d.immobilien), (x) => { zu.immobilien = x; })),
       feld("Kategorie", wahl([["", "unverändert"], ...S.haushalt.kategorien], "", (x) => { neu.kategorie = x; })),
       feld("Vertrag", wahl([["", "unverändert"], ...S.vertraege.map((x) => [x.id, `${x.name} (${x.anbieter})`])], "", (x) => { neu.vertrag_id = x; })),
       feld("Für die Steuern", wahl([["", "unverändert"], ...steuerWahl(), ["0", steuerText()]], "", (x) => { neu.steuerjahr = x; })),
       feld("Original liegt", ort)), [{ text: "Übernehmen", art: "knopf knopf-haupt", wert: true }]);
     if (!ok) return;
     if (ort.value.trim()) neu.original_ort = ort.value.trim();
-    const werte = Object.fromEntries(Object.entries(neu).filter(([, x]) => (Array.isArray(x) ? x.length : x)).map(([k, x]) => [k, k === "steuerjahr" ? Number(x) || null : x]));
-    if (!Object.keys(werte).length) return;
+    const werte = Object.fromEntries(Object.entries(neu).filter(([, x]) => x).map(([k, x]) => [k, k === "steuerjahr" ? Number(x) || null : x]));
+    if (!Object.keys(werte).length && !Object.keys(zu).length) return;
     let n = 0;
-    for (const d of w) if (await app.sichern("dokumente", d.id, werte)) n++;
+    // Zuordnung je Dokument: angetippte dazu oder weg, der Rest wie bisher
+    const mit = (d) => Object.fromEntries(Object.entries(zu).map(([k, x]) => [k, S[k].filter((z) => x[z.id] ?? d[k].includes(z.id)).map((z) => z.id)]));
+    for (const d of w) if (await app.sichern("dokumente", d.id, { ...werte, ...mit(d) })) n++;
     markiert.clear(); zeichnen(); melden(`${mz(n, "Dokument", "Dokumente")} geändert`);
   }
   const exportieren = (l) => alsZip(app, l, "Dossier-Export");

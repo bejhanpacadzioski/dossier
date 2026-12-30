@@ -60,7 +60,7 @@ export function vertrag(app, [id]) {
       h("section", { class: "formular" },
         h("div", { class: "paar" }, feld("Name", text("name", { required: true })), feld("Art", wahl(Object.entries(ART), v.art, (x) => setze({ art: x }), { disabled: aus }))),
         h("div", { class: "paar" }, feld("Anbieter", text("anbieter")), feld("Nummer", text("nummer"))),
-        S.personen.length > 0 && gruppe("Personen", chips(S.personen, v.personen, (x) => setze({ personen: x }), aus)), S.immobilien.length > 0 && gruppe("Immobilien", chips(S.immobilien, v.immobilien, (x) => setze({ immobilien: x }), aus)),
+        S.personen.length > 0 && gruppe("Personen (mehrere möglich)", chips(S.personen, v.personen, (x) => setze({ personen: x }), aus)), S.immobilien.length > 0 && gruppe("Immobilien (mehrere möglich)", chips(S.immobilien, v.immobilien, (x) => setze({ immobilien: x }), aus)),
         h("div", { class: "paar" }, feld(`Betrag in ${v.waehrung}`, h("input", { inputmode: "decimal", value: v.betrag === null ? "" : zahl(Number(v.betrag)), disabled: aus, onchange: (e) => setze({ betrag: liesZahl(e.target.value) }) })), feld("Wie oft", wahl(Object.entries(INTERVALL), v.intervall, (x) => setze({ intervall: x }), { disabled: aus }))),
         h("div", { class: "paar" }, feld("Beginn", tag("beginn")), feld("Ende der Laufzeit", tag("ende"))),
         h("div", { class: "paar" }, feld("Kündigungsfrist in Monaten", ganz("kuendigungsfrist_monate", 60)), feld("Verlängert sich um Monate", ganz("verlaengerung_monate", 120), { hilfe: "Leer, wenn er einfach ausläuft" })),

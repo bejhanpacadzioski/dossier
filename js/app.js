@@ -16,6 +16,7 @@ export const ARTEN = { versicherung: "Versicherungen", mitgliedschaft: "Mitglied
 export const TYPEN = ["Rechnung", "Police", "Vertrag", "Kontoauszug", "Steuerbeleg", "Lohnausweis", "Lohnabrechnung", "Quittung", "Mahnung", "Offerte", "Kündigung", "Bestätigung", "Brief", "Bescheid", "Ausweis", "Zeugnis", "Protokoll", "Plan", "Anleitung", "Garantieschein", "Sonstiges"];
 export const FARBEN = ["blau", "gruen", "rot", "gelb", "violett", "tuerkis", "orange", "grau"];
 
+let kette = Promise.resolve();
 const app = {
   daten: null, S: null,
   ich: () => app.S.mitglieder.find((m) => m.user_id === app.S.ich.id),
@@ -31,7 +32,9 @@ const app = {
   entfernen(tabelle, id) { app.S[tabelle] = app.S[tabelle].filter((x) => x.id !== id); app.geaendert(); },
   fristenErsetzen(dokId, liste) { app.S.fristen = app.S.fristen.filter((f) => f.dokument_id !== dokId).concat(liste); app.geaendert(); },
   // Speichern mit Rückmeldung. Gibt die neue Zeile zurück oder null bei einem Fehler.
-  async sichern(tabelle, id, werte) {
+  // Nacheinander speichern: Wer rasch mehrere Personen antippt, soll am Ende genau diese Auswahl haben
+  sichern(...a) { const l = kette.then(() => app.sofortSichern(...a)); kette = l.catch(() => {}); return l; },
+  async sofortSichern(tabelle, id, werte) {
     try { const z = await app.daten.aendern(tabelle, id, werte); app.uebernehmen(tabelle, z); return z; }
     catch (f) { melden(f.message); return null; }
   },
@@ -68,15 +71,25 @@ export function termine(S, tage = 3650) {
 export const farbeVon = (z) => `var(--o-${z.farbe || "grau"})`;
 export function marken(S, d) {
   const alle = [...d.personen.map((i) => S.personen.find((p) => p.id === i)), ...d.immobilien.map((i) => S.immobilien.find((p) => p.id === i))].filter(Boolean);
-  if (S.personen.length > 1 && d.personen.length === S.personen.length) alle.splice(0, d.personen.length, { name: "Alle", farbe: "" });
-  return h("span", { class: "marken" }, alle.map((z) => h("span", { class: "marke" }, h("i", { style: { background: z.farbe ? farbeVon(z) : "var(--tinte)" } }), z.name)));
+  return h("span", { class: "marken" }, alle.map((z) => h("span", { class: "marke" }, h("i", { style: { background: farbeVon(z) } }), z.name)));
 }
 export function chips(liste, gewaehlt, aendern, aus = false) {
   const set = new Set(gewaehlt);
   return h("div", { class: "chips" }, liste.map((z) => h("button", {
     type: "button", class: "chip", "aria-pressed": String(set.has(z.id)), disabled: aus,
     onclick: (e) => { set.has(z.id) ? set.delete(z.id) : set.add(z.id); e.currentTarget.setAttribute("aria-pressed", String(set.has(z.id))); aendern([...set]); },
-  }, h("i", { style: { background: farbeVon(z) } }), z.name)));
+  }, h("i", { style: { background: farbeVon(z) } }), z.name, icon("haken", { class: "ic klein" }))));
+}
+// Für mehrere Dokumente zugleich: jede Person einzeln dazu- oder wegnehmen, alle anderen bleiben, wie sie sind.
+// «mengen» sind die heutigen Zuordnungen, «aendern» bekommt nur die angetippten: { id: true | false }
+export function chipsMehrere(liste, mengen, aendern) {
+  const neu = {};
+  return h("div", { class: "chips" }, liste.map((z) => {
+    const n = mengen.filter((m) => m.includes(z.id)).length;
+    return h("button", { type: "button", class: "chip", "aria-pressed": n === 0 ? "false" : n === mengen.length ? "true" : "mixed",
+      onclick: (e) => { const an = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", String(an)); neu[z.id] = an; aendern(neu); },
+    }, h("i", { style: { background: farbeVon(z) } }), z.name, h("small", {}, `${n} von ${mengen.length}`), icon("haken", { class: "ic klein" }));
+  }));
 }
 export const feld = (name, eingabe, eig = {}) => h("label", { class: `feld ${eig.class || ""} ${eig.unsicher ? "unsicher" : ""}` }, h("span", { class: "feld-name" }, name, eig.unsicher && h("em", {}, "bitte prüfen")), eingabe, eig.hilfe && h("small", {}, eig.hilfe));
 export const gruppe = (name, inhalt, eig = {}) => h("div", { class: `feld ${eig.class || ""} ${eig.unsicher ? "unsicher" : ""}`, role: "group", "aria-label": name }, h("span", { class: "feld-name" }, name, eig.unsicher && h("em", {}, "bitte prüfen")), inhalt, eig.hilfe && h("small", {}, eig.hilfe));
