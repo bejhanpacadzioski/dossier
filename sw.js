@@ -1,8 +1,8 @@
 // Startet die App schnell und nimmt Dateien an, die du am Handy über «Teilen» schickst.
 // Dokumente und Daten werden hier nie zwischengespeichert.
-const VERSION = "dossier-6";
+const VERSION = "dossier-7";
 const GERUEST = ["./", "index.html", "app.css", "config.js", "manifest.webmanifest", "vendor/supabase.js", "vendor/pdf-lib.min.js", "vendor/fflate.js", "vendor/pdf.min.mjs", "vendor/pdf.worker.min.mjs",
-  "js/app.js", "js/hilf.js", "js/daten.js", "js/pdf.js", "js/import.js", "js/uebersicht.js", "js/dokumente.js", "js/dokument.js", "js/vertraege.js", "js/steuern.js", "js/hinzufuegen.js", "js/einstellungen.js", "js/export.js",
+  "js/app.js", "js/hilf.js", "js/daten.js", "js/pdf.js", "js/import.js", "js/uebersicht.js", "js/dokumente.js", "js/dokument.js", "js/teile.js", "js/vertraege.js", "js/steuern.js", "js/hinzufuegen.js", "js/einstellungen.js", "js/export.js",
   "fonts/archivo-latin-standard-normal.woff2", "fonts/archivo-latin-ext-standard-normal.woff2", "icons/icon.svg", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(GERUEST)).then(() => self.skipWaiting())));

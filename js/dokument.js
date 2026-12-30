@@ -2,8 +2,9 @@
 import { h, icon, leeren, datum, geld, zahl, liesZahl, mb, mz, melden, dialog, fragen, dateiname, speichern, heute } from "./hilf.js";
 import * as pdf from "./pdf.js";
 import { dokumentAnlegen, dokumentAuslesen, dateiErsetzen } from "./import.js";
-import { TYPEN, ART, INTERVALL, chips, feld, gruppe, wahl, leer, dokZeile, steuerText, steuerWahl, kuendigung } from "./app.js";
+import { TYPEN, ART, INTERVALL, chips, feld, gruppe, wahl, leer, dokZeile, steuerText, steuerWahl, kuendigung, zugeordnet } from "./app.js";
 import { fristZeile } from "./uebersicht.js";
+import { gegenstueck, reihenfolge, blattText, fehltText, zusammenfuegen, trennenLassen } from "./teile.js";
 
 const kennung = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -68,15 +69,20 @@ export function dokument(app, [id]) {
     app.gehe(naechstes && app.zuPruefen().length ? "#/pruefen" : "#/dokumente");
   };
   const neuLesen = () => { dokumentAuslesen(app, d.id).catch((f) => melden(f.message)); app.zeichnen(); };
+  // Fügt zwei Dokumente zusammen und zeigt danach das gemeinsame
+  const fuegen = async (erst, zweit, knopf) => {
+    if (erst.sichtbarkeit !== zweit.sichtbarkeit && !(await fragen("Sichtbarkeit", `Ein Teil ist nur für dich sichtbar. Das gemeinsame Dokument ist danach ${erst.sichtbarkeit === "privat" ? "nur für dich" : "für die ganze Familie"} sichtbar.`, "Zusammenfügen"))) return;
+    if (knopf) { knopf.disabled = true; knopf.textContent = "Wird zusammengefügt"; }
+    try {
+      const z = await zusammenfuegen(app, erst, zweit);
+      melden(`Zusammengefügt zu ${mz(z.seiten, "Seite", "Seiten")}. Das einzelne Blatt liegt im Papierkorb.`);
+      if (erst.id === d.id) app.zeichnen(); else app.gehe(`#/dokument/${erst.id}`);
+    } catch (f) { melden(f.message); if (knopf) { knopf.disabled = false; knopf.textContent = "Zusammenfügen"; } }
+  };
   const verbinden = async () => {
     const andere = app.aktive().filter((x) => x.id !== d.id && x.status !== "analyse").sort((a, b) => (b.herkunft === d.herkunft) - (a.herkunft === d.herkunft) || (a.erstellt_am < b.erstellt_am ? 1 : -1)).slice(0, 25);
     const wert = await dialog("Welches Dokument anhängen?", (zu) => h("div", {}, h("p", { class: "leise" }, "Seine Seiten kommen ans Ende dieses Dokuments. Das andere Dokument wandert in den Papierkorb."), h("div", { class: "liste" }, andere.map((x) => h("button", { class: "dok-zeile", onclick: () => zu(x) }, h("span", { class: "dok-titel" }, x.titel), h("span", { class: "dok-neben" }, [x.absender, datum(x.datum), mz(x.seiten, "Seite", "Seiten")].filter(Boolean).join(", ")))))));
-    if (!wert) return;
-    try {
-      await ersetzen(await pdf.zusammen([bytes, new Uint8Array(await daten.dateiLaden(wert.datei_pfad))]));
-      await app.sichern("dokumente", wert.id, { geloescht_am: new Date().toISOString() });
-      if (pruefen) neuLesen(); else melden("Zusammengefügt");
-    } catch (f) { melden(f.message); }
+    if (wert) await fuegen(d, wert);
   };
 
   // ------------------------------------------------------------ Vertrag
@@ -100,7 +106,22 @@ export function dokument(app, [id]) {
     await setze({ vertrag_id: v.id, vertrag_vorschlag: null });
   }
 
+  // Mindestens eine Person oder Immobilie: vor dem Ablegen nötig, danach nicht mehr ganz wegnehmbar
+  const pflicht = h("p", { class: "fehler", role: "alert", hidden: true }, S.personen.length + S.immobilien.length ? "Wähle mindestens eine Person oder eine Immobilie, der das Dokument gehört." : ["Erfasse zuerst eine Person oder Immobilie in den ", h("a", { href: "#/einstellungen/familie" }, "Einstellungen"), "."]);
+  const auswahl = { personen: d.personen, immobilien: d.immobilien };
+  const zuordnen = (w) => {
+    const neu = { ...auswahl, ...w };
+    if (!pruefen && !zugeordnet(neu)) { melden("Jedes Dokument braucht mindestens eine Person oder Immobilie. Wähle zuerst die neue aus."); return false; }
+    Object.assign(auswahl, w); if (zugeordnet(auswahl)) pflicht.hidden = true;
+    return setze(w);
+  };
+
   const ablegen = async (e) => {
+    if (!zugeordnet(auswahl)) {
+      pflicht.hidden = false; pflicht.scrollIntoView({ block: "center", behavior: "smooth" });
+      formular.querySelector(".chip")?.focus({ preventScroll: true });
+      return;
+    }
     const b = e.currentTarget; b.disabled = true;
     try {
       if (d.vertrag_vorschlag && !d.vertrag_id && anlegen) await vertragAnlegen();
@@ -139,6 +160,16 @@ export function dokument(app, [id]) {
   };
   const valuta = h("div", { class: "paar", hidden: !zahlbar() }, feld("Bezahlt am (Valuta)", h("input", { type: "date", value: d.bezahlt_am ?? "", disabled: nurLesen, onchange: (e) => bezahlt(e.target.value) }), { unsicher: unsicher.has("bezahlt_am") }));
 
+  // Seiten, die in einem anderen Upload liegen
+  const partner = d.geloescht_am || d.status === "analyse" ? null : gegenstueck(S, d);
+  const teilBanner = partner
+    ? h("div", { class: "banner" }, h("div", {}, h("p", {}, "Gehört wohl zu ", h("a", { href: `#/dokument/${partner.id}` }, partner.titel), [partner.absender, partner.datum && datum(partner.datum), blattText(partner)].filter(Boolean).map((t) => `, ${t}`).join("")),
+        h("p", { class: "klein" }, `Reihenfolge: ${reihenfolge(d, partner).map((x) => blattText(x) || (x.id === d.id ? "dieses Dokument" : `«${x.titel}»`)).join(", dann ")}`)),
+      !aus && h("div", { class: "reihe" }, h("button", { class: "knopf knopf-haupt", onclick: (e) => fuegen(...reihenfolge(d, partner), e.currentTarget) }, "Zusammenfügen"),
+        h("button", { class: "knopf-text", onclick: async () => { if (await trennenLassen(app, d, partner)) app.zeichnen(); } }, "Gehört nicht zusammen")))
+    : d.unvollstaendig && !d.geloescht_am && d.status !== "analyse" && h("div", { class: "banner gelb" }, h("div", {}, h("p", {}, fehltText(d)), h("p", { class: "klein" }, "Lade das fehlende Blatt hoch, dann schlägt dir die App das Zusammenfügen vor.")),
+      !aus && h("button", { class: "knopf-text", onclick: async (e) => { const b = e.currentTarget.closest(".banner"); if (await setze({ unvollstaendig: false })) b.remove(); } }, "Ist vollständig"));
+
   const doppelt = moeglicheDuplikate(S, d);
   const nr = warte.findIndex((x) => x.id === d.id) + 1;
   const textBlock = h("details", { class: "volltext", ontoggle: async (e) => { if (e.target.open && !e.target.dataset.da) { e.target.dataset.da = 1; const p = e.target.querySelector("pre"); try { p.textContent = (await daten.volltext(d.id)) || "Kein Text erkannt."; } catch (f) { p.textContent = f.message; } } } }, h("summary", {}, "Erkannter Text"), h("pre", {}));
@@ -149,12 +180,14 @@ export function dokument(app, [id]) {
     d.status === "fehler" && h("div", { class: "banner rot" }, h("p", {}, d.hinweis || "Das Auslesen hat nicht geklappt."), !aus && h("button", { class: "knopf", onclick: neuLesen }, "Nochmals auslesen")),
     d.status !== "fehler" && d.hinweis && h("div", { class: "banner gelb" }, h("p", {}, d.hinweis), !aus && h("button", { class: "knopf-text", onclick: async (e) => { const b = e.currentTarget.closest(".banner"); if (await setze({ hinweis: "" })) b.remove(); } }, "Ausblenden")),
     unsicher.has("seiten") && h("div", { class: "banner gelb" }, h("p", {}, "Prüfe, ob alle Seiten zusammengehören. Mit der Schere über einer Seite trennst du das Dokument.")),
+    teilBanner,
     doppelt.length > 0 && h("div", { class: "banner gelb" }, h("div", {}, h("p", {}, "Das könnte doppelt sein:"), doppelt.map((x) => h("p", {}, h("a", { href: `#/dokument/${x.id}` }, x.titel), `, abgelegt am ${datum(x.erstellt_am.slice(0, 10))}`)))),
     feld("Titel", eing("titel", { class: "titel-eingabe" }), { unsicher: unsicher.has("titel") }),
     h("div", { class: "paar" }, feld("Absender", eing("absender", { list: "absender-liste" }), { unsicher: unsicher.has("absender") }), feld("Datum", h("input", { type: "date", value: d.datum ?? "", disabled: nurLesen, onchange: (e) => setze({ datum: e.target.value || null }) }), { unsicher: unsicher.has("datum") })),
     h("datalist", { id: "absender-liste" }, [...new Set(S.dokumente.map((x) => x.absender).filter(Boolean))].sort().map((x) => h("option", { value: x }))),
-    S.personen.length > 0 && gruppe("Personen (mehrere möglich)", chips(S.personen, d.personen, (x) => setze({ personen: x }), nurLesen), { unsicher: unsicher.has("personen") }),
-    S.immobilien.length > 0 && gruppe("Immobilien (mehrere möglich)", chips(S.immobilien, d.immobilien, (x) => setze({ immobilien: x }), nurLesen), { unsicher: unsicher.has("immobilien") }),
+    S.personen.length > 0 && gruppe("Personen (mehrere möglich)", chips(S.personen, d.personen, (x) => zuordnen({ personen: x }), nurLesen), { unsicher: unsicher.has("personen") }),
+    S.immobilien.length > 0 && gruppe("Immobilien (mehrere möglich)", chips(S.immobilien, d.immobilien, (x) => zuordnen({ immobilien: x }), nurLesen), { unsicher: unsicher.has("immobilien") }),
+    pflicht,
     h("div", { class: "paar" }, feld("Typ", wahl(["", ...TYPEN], d.typ, async (x) => { await setze({ typ: x }); valuta.hidden = !zahlbar(); }, { disabled: nurLesen }), { unsicher: unsicher.has("typ") }),
       feld("Kategorie", wahl([...new Set(["", ...S.haushalt.kategorien, d.kategorie])], d.kategorie, (x) => setze({ kategorie: x }), { disabled: nurLesen }), { unsicher: unsicher.has("kategorie") })),
     h("div", { class: "paar" }, feld(`Betrag in ${d.waehrung || "CHF"}`, h("input", { inputmode: "decimal", value: d.betrag === null ? "" : zahl(Number(d.betrag)), disabled: nurLesen, onchange: (e) => { const n = liesZahl(e.target.value); if (n === null && e.target.value.trim()) return melden("Bitte eine Zahl eingeben."); setze({ betrag: n }); } }), { unsicher: unsicher.has("betrag") }),

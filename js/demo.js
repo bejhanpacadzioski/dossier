@@ -44,7 +44,7 @@ export function demoDaten() {
 
   const dok = (titel, absender, typ, kategorie, dat, betrag, nummer, personen, immobilien, mehr = {}) => {
     const d = { id: id(), erstellt_von: ich.id, titel, absender, typ, kategorie, datum: dat, betrag, waehrung: "CHF", nummer, zusammenfassung: "", volltext: "", tags: [], personen, immobilien,
-      vertrag_id: null, vertrag_vorschlag: null, steuerjahr: null, bezahlt_am: null, extras: {}, original_ort: "Ordner 3", original_noetig: false, notiz: "", status: "abgelegt", unsicher: [], hinweis: "", sichtbarkeit: "familie",
+      vertrag_id: null, vertrag_vorschlag: null, steuerjahr: null, bezahlt_am: null, blatt_von: null, blatt_bis: null, blatt_total: null, unvollstaendig: false, gehoert_zu: null, gehoert_davor: false, nicht_zu: [], extras: {}, original_ort: "Ordner 3", original_noetig: false, notiz: "", status: "abgelegt", unsicher: [], hinweis: "", sichtbarkeit: "familie",
       seiten: 1, bytes: 240000, herkunft: "Stapel 1.pdf", geloescht_am: null, erstellt_am: new Date(Date.now() - t.dokumente.length * 36e5).toISOString(), geaendert_am: new Date().toISOString(), ...mehr };
     d.datei_pfad = `${t.haushalte[0].id}/${d.id}.pdf`;
     t.dokumente.push(d);
@@ -129,7 +129,7 @@ export function demoDaten() {
       return kopie({ haushalt: t.haushalte[0], mitglieder: t.mitglieder, personen: t.personen, immobilien: t.immobilien, spalten: t.spalten, vertraege: t.vertraege, dokumente: t.dokumente, fristen: t.fristen, ansichten: t.ansichten, nutzung: [{ kosten_usd: 1.84, aktion: "auslesen" }] });
     },
     async einfuegen(n, z) {
-      const vorgabe = n === "dokumente" ? { titel: "Neues Dokument", absender: "", typ: "", kategorie: "", datum: null, betrag: null, waehrung: "CHF", nummer: "", zusammenfassung: "", volltext: "", tags: [], personen: [], immobilien: [], vertrag_id: null, vertrag_vorschlag: null, steuerjahr: null, bezahlt_am: null, extras: {}, original_ort: "", original_noetig: false, notiz: "", unsicher: [], hinweis: "", sichtbarkeit: "familie", geloescht_am: null }
+      const vorgabe = n === "dokumente" ? { titel: "Neues Dokument", absender: "", typ: "", kategorie: "", datum: null, betrag: null, waehrung: "CHF", nummer: "", zusammenfassung: "", volltext: "", tags: [], personen: [], immobilien: [], vertrag_id: null, vertrag_vorschlag: null, steuerjahr: null, bezahlt_am: null, blatt_von: null, blatt_bis: null, blatt_total: null, unvollstaendig: false, gehoert_zu: null, gehoert_davor: false, nicht_zu: [], extras: {}, original_ort: "", original_noetig: false, notiz: "", unsicher: [], hinweis: "", sichtbarkeit: "familie", geloescht_am: null }
         : n === "vertraege" ? { notiz: "", status: "aktiv", sichtbarkeit: "familie", waehrung: "CHF" } : n === "fristen" ? { erledigt_am: null, dokument_id: null, vertrag_id: null } : n === "importe" ? { fertig: false, naechste_seite: 1 } : {};
       const neu = { id: id(), erstellt_von: ich.id, erstellt_am: new Date().toISOString(), ...vorgabe, ...kopie(z) };
       if (n === "dokumente") neu.datei_pfad = `${t.haushalte[0].id}/${neu.id}.pdf`;

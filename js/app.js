@@ -77,7 +77,11 @@ export function chips(liste, gewaehlt, aendern, aus = false) {
   const set = new Set(gewaehlt);
   return h("div", { class: "chips" }, liste.map((z) => h("button", {
     type: "button", class: "chip", "aria-pressed": String(set.has(z.id)), disabled: aus,
-    onclick: (e) => { set.has(z.id) ? set.delete(z.id) : set.add(z.id); e.currentTarget.setAttribute("aria-pressed", String(set.has(z.id))); aendern([...set]); },
+    onclick: (e) => {
+      const um = () => (set.has(z.id) ? set.delete(z.id) : set.add(z.id));
+      um(); if (aendern([...set]) === false) return um(); // abgelehnt: Auswahl bleibt, wie sie war
+      e.currentTarget.setAttribute("aria-pressed", String(set.has(z.id)));
+    },
   }, h("i", { style: { background: farbeVon(z) } }), z.name, icon("haken", { class: "ic klein" }))));
 }
 // Für mehrere Dokumente zugleich: jede Person einzeln dazu- oder wegnehmen, alle anderen bleiben, wie sie sind.
@@ -96,11 +100,13 @@ export const gruppe = (name, inhalt, eig = {}) => h("div", { class: `feld ${eig.
 export const wahl = (optionen, wert, aendern, eig = {}) => h("select", { value: wert ?? "", onchange: (e) => aendern(e.target.value), ...eig }, optionen.map((o) => (Array.isArray(o) ? h("option", { value: o[0] }, o[1]) : h("option", { value: o }, o || "–"))));
 export const kopf = (titel, ...rechts) => h("header", { class: "seiten-kopf" }, h("h1", {}, titel), h("div", { class: "reihe" }, rechts));
 export const leer = (titel, text, ...knoepfe) => h("div", { class: "leer" }, h("h2", {}, titel), h("p", {}, text), h("div", { class: "reihe" }, knoepfe));
+// Jedes abgelegte Dokument gehört mindestens einer Person oder einer Immobilie
+export const zugeordnet = (d) => d.personen.length + d.immobilien.length > 0;
 export const steuerText = (jahr) => (jahr ? `Steuerrelevant ${jahr}` : "Nicht steuerrelevant");
 // Jahre zum Auswählen: nächstes Jahr bis neun Jahre zurück, dazu ein bereits gesetztes
 export const steuerWahl = (gesetzt) => [...new Set([gesetzt, ...Array.from({ length: 11 }, (_, i) => new Date().getFullYear() + 1 - i)])].filter(Boolean).sort((a, b) => b - a).map((j) => [String(j), steuerText(j)]);
 // Kategorie, Typ und Steuerjahr als kleine Tags. Mit «ziel» werden sie zu Links, die danach filtern.
-export const tags = (d, ziel) => [["kategorie", d.kategorie], ["typ", d.typ === d.kategorie ? "" : d.typ], ["steuer", d.steuerjahr && String(d.steuerjahr), d.steuerjahr && steuerText(d.steuerjahr)]].filter(([, w]) => w)
+export const tags = (d, ziel) => [["kategorie", d.kategorie], ["typ", d.typ === d.kategorie ? "" : d.typ], ["steuer", d.steuerjahr && String(d.steuerjahr), d.steuerjahr && steuerText(d.steuerjahr)], ["status", (d.unvollstaendig || d.gehoert_zu) && "fehlt", "Seiten fehlen"]].filter(([, w]) => w)
   .map(([k, w, t = w]) => h(ziel ? "a" : "span", { class: `tag tag-${k}`, href: ziel && ziel({ [k]: w }), title: ziel && `Nur ${t} zeigen` }, t));
 export const dokZeile = (S, d, ausschnitt) => h("a", { class: "dok-zeile", href: `#/dokument/${d.id}` },
   h("span", { class: "dok-titel", title: d.titel }, d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" }), d.titel),

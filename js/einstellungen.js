@@ -28,9 +28,12 @@ async function formular(app, tabelle, titel, z, felder, werte, loeschText) {
     app.zeichnen();
   } }];
   if (z) knoepfe.unshift({ text: "Löschen", art: "knopf rot", tun: async () => {
-    if (!(await fragen(`«${z.name}» löschen?`, loeschText, "Löschen", true))) return false;
+    const allein = tabelle === "spalten" ? [] : app.S.dokumente.filter((x) => !x.geloescht_am && x[tabelle].includes(z.id) && x.personen.length + x.immobilien.length === 1);
+    const folge = allein.length ? ` ${allein.length === 1 ? "Ein Dokument gehört" : `${allein.length} Dokumente gehören`} sonst niemandem und ${allein.length === 1 ? "kommt" : "kommen"} zurück zu «Zu prüfen», damit du sie neu zuordnest.` : "";
+    if (!(await fragen(`«${z.name}» löschen?`, `${loeschText}${folge}`, "Löschen", true))) return false;
     await app.daten.loeschen(tabelle, z.id);
-    if (tabelle !== "spalten") for (const x of [...app.S.dokumente, ...app.S.vertraege]) x[tabelle] = x[tabelle].filter((i) => i !== z.id);
+    if (tabelle !== "spalten") for (const x of [...app.S.dokumente, ...app.S.vertraege]) { x[tabelle] = x[tabelle].filter((i) => i !== z.id); }
+    for (const x of allein) if (x.status === "abgelegt") x.status = "pruefen";
     app.entfernen(tabelle, z.id); app.zeichnen();
   } });
   await dialog(titel, h("div", { class: "formular" }, felder), knoepfe);

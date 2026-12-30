@@ -158,7 +158,7 @@ a.dok-zeile:hover, button.dok-zeile:hover, .vertrag-zeile:hover, .eintrag:not(:d
 .dok-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
 @media (min-width: 860px) { .dok-meta .dok-neben { max-width: 260px; } }
 .tag { padding: 0 6px; border-radius: 3px; font-size: .75rem; line-height: 1.5; white-space: nowrap; border: 1px solid transparent; }
-.tag-kategorie { background: var(--akzent-hell); } .tag-typ { border-color: var(--linie); color: var(--grau); } .tag-steuer, td a.tag-steuer { color: light-dark(#2C5F9E, #8DB8EC); border-color: light-dark(#A9C3E2, #3C5C82); } .steuer-seite .tag-steuer { display: none; }
+.tag-kategorie { background: var(--akzent-hell); } .tag-typ { border-color: var(--linie); color: var(--grau); } .tag-steuer, td a.tag-steuer { color: light-dark(#2C5F9E, #8DB8EC); border-color: light-dark(#A9C3E2, #3C5C82); } .steuer-seite .tag-steuer { display: none; } .tag-status, td a.tag-status { background: var(--gelb-hell); color: var(--gelb-tinte); }
 .dok-ausschnitt { display: block; grid-column: 1 / -1; font-size: .875rem; color: var(--grau); }
 .dok-betrag { grid-column: 2; grid-row: 1; text-align: right; white-space: nowrap; }
 .dok-betrag small { display: block; }
