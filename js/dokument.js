@@ -4,7 +4,7 @@ import * as pdf from "./pdf.js";
 import { dokumentAnlegen, dokumentAuslesen, dateiErsetzen } from "./import.js";
 import { TYPEN, ART, INTERVALL, chips, feld, gruppe, wahl, leer, dokZeile, steuerText, steuerWahl, kuendigung, zugeordnet } from "./app.js";
 import { fristZeile } from "./uebersicht.js";
-import { gegenstueck, reihenfolge, blattText, fehltText, zusammenfuegen, trennenLassen } from "./teile.js";
+import { gegenstueck, reihenfolge, beideGezaehlt, bleibend, grund, blattText, fehltText, zusammenfuegen, trennenLassen } from "./teile.js";
 
 const kennung = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -71,17 +71,17 @@ export function dokument(app, [id]) {
   const neuLesen = () => { dokumentAuslesen(app, d.id).catch((f) => melden(f.message)); app.zeichnen(); };
   // Fügt zwei Dokumente zusammen und zeigt danach das gemeinsame
   const fuegen = async (erst, zweit, knopf) => {
-    if (erst.sichtbarkeit !== zweit.sichtbarkeit && !(await fragen("Sichtbarkeit", `Ein Teil ist nur für dich sichtbar. Das gemeinsame Dokument ist danach ${erst.sichtbarkeit === "privat" ? "nur für dich" : "für die ganze Familie"} sichtbar.`, "Zusammenfügen"))) return;
+    if (erst.sichtbarkeit !== zweit.sichtbarkeit && !(await fragen("Sichtbarkeit", `Ein Teil ist nur für dich sichtbar. Das gemeinsame Dokument ist danach ${bleibend(erst, zweit).sichtbarkeit === "privat" ? "nur für dich" : "für die ganze Familie"} sichtbar.`, "Zusammenfügen"))) return;
     if (knopf) { knopf.disabled = true; knopf.textContent = "Wird zusammengefügt"; }
     try {
       const z = await zusammenfuegen(app, erst, zweit);
       melden(`Zusammengefügt zu ${mz(z.seiten, "Seite", "Seiten")}. Das einzelne Blatt liegt im Papierkorb.`);
-      if (erst.id === d.id) app.zeichnen(); else app.gehe(`#/dokument/${erst.id}`);
+      if (z.id === d.id) app.zeichnen(); else app.gehe(`#/dokument/${z.id}`);
     } catch (f) { melden(f.message); if (knopf) { knopf.disabled = false; knopf.textContent = "Zusammenfügen"; } }
   };
   const verbinden = async () => {
     const andere = app.aktive().filter((x) => x.id !== d.id && x.status !== "analyse").sort((a, b) => (b.herkunft === d.herkunft) - (a.herkunft === d.herkunft) || (a.erstellt_am < b.erstellt_am ? 1 : -1)).slice(0, 25);
-    const wert = await dialog("Welches Dokument anhängen?", (zu) => h("div", {}, h("p", { class: "leise" }, "Seine Seiten kommen ans Ende dieses Dokuments. Das andere Dokument wandert in den Papierkorb."), h("div", { class: "liste" }, andere.map((x) => h("button", { class: "dok-zeile", onclick: () => zu(x) }, h("span", { class: "dok-titel" }, x.titel), h("span", { class: "dok-neben" }, [x.absender, datum(x.datum), mz(x.seiten, "Seite", "Seiten")].filter(Boolean).join(", ")))))));
+    const wert = await dialog("Welches Dokument anhängen?", (zu) => h("div", {}, h("p", { class: "leise" }, "Seine Seiten kommen ans Ende. Danach gibt es nur noch ein gemeinsames Dokument."), h("div", { class: "liste" }, andere.map((x) => h("button", { class: "dok-zeile", onclick: () => zu(x) }, h("span", { class: "dok-titel" }, x.titel), h("span", { class: "dok-neben" }, [x.absender, datum(x.datum), mz(x.seiten, "Seite", "Seiten")].filter(Boolean).join(", ")))))));
     if (wert) await fuegen(d, wert);
   };
 
@@ -162,10 +162,15 @@ export function dokument(app, [id]) {
 
   // Seiten, die in einem anderen Upload liegen
   const partner = d.geloescht_am || d.status === "analyse" ? null : gegenstueck(S, d);
+  let folge = partner && reihenfolge(d, partner);
+  const folgeText = h("span", {});
+  const folgeZeigen = () => { folgeText.textContent = `Reihenfolge: ${folge.map((x) => blattText(x) || (x.id === d.id ? "dieses Dokument" : `«${x.titel}»`)).join(", dann ")}`; };
+  if (partner) folgeZeigen();
   const teilBanner = partner
     ? h("div", { class: "banner" }, h("div", {}, h("p", {}, "Gehört wohl zu ", h("a", { href: `#/dokument/${partner.id}` }, partner.titel), [partner.absender, partner.datum && datum(partner.datum), blattText(partner)].filter(Boolean).map((t) => `, ${t}`).join("")),
-        h("p", { class: "klein" }, `Reihenfolge: ${reihenfolge(d, partner).map((x) => blattText(x) || (x.id === d.id ? "dieses Dokument" : `«${x.titel}»`)).join(", dann ")}`)),
-      !aus && h("div", { class: "reihe" }, h("button", { class: "knopf knopf-haupt", onclick: (e) => fuegen(...reihenfolge(d, partner), e.currentTarget) }, "Zusammenfügen"),
+        !beideGezaehlt(d, partner) && grund(d, partner) && h("p", { class: "klein" }, grund(d, partner)),
+        h("p", { class: "klein" }, folgeText, !aus && !beideGezaehlt(d, partner) && [" ", h("button", { class: "knopf-text", onclick: () => { folge.reverse(); folgeZeigen(); } }, "Tauschen")])),
+      !aus && h("div", { class: "reihe" }, h("button", { class: "knopf knopf-haupt", onclick: (e) => fuegen(...folge, e.currentTarget) }, "Zusammenfügen"),
         h("button", { class: "knopf-text", onclick: async () => { if (await trennenLassen(app, d, partner)) app.zeichnen(); } }, "Gehört nicht zusammen")))
     : d.unvollstaendig && !d.geloescht_am && d.status !== "analyse" && h("div", { class: "banner gelb" }, h("div", {}, h("p", {}, fehltText(d)), h("p", { class: "klein" }, "Lade das fehlende Blatt hoch, dann schlägt dir die App das Zusammenfügen vor.")),
       !aus && h("button", { class: "knopf-text", onclick: async (e) => { const b = e.currentTarget.closest(".banner"); if (await setze({ unvollstaendig: false })) b.remove(); } }, "Ist vollständig"));

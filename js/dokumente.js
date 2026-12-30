@@ -1,6 +1,6 @@
 // Dokumentliste mit Suche, Filtern, eigenen Spalten, Ansichten und Sammelbearbeitung
 import { h, icon, leeren, datum, zahl, mz, melden, dialog, fragen, geld } from "./hilf.js";
-import { TYPEN, marken, tags, steuerText, steuerWahl, chipsMehrere, zugeordnet, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen } from "./app.js";
+import { TYPEN, marken, tags, steuerText, steuerWahl, chipsMehrere, zugeordnet, feld, gruppe, wahl, kopf, leer, dokZeile, betragKurz, endgueltigLoeschen, verwiesen } from "./app.js";
 import { alsZip } from "./export.js";
 
 const PASST = {
@@ -9,7 +9,7 @@ const PASST = {
   typ: (d, w) => d.typ === w,
   jahr: (d, w) => (d.datum || "").startsWith(w),
   steuer: (d, w) => (w === "ja" ? !!d.steuerjahr : w === "nein" ? !d.steuerjahr : String(d.steuerjahr) === w),
-  status: (d, w) => (w === "original" ? d.original_noetig : w === "privat" ? d.sichtbarkeit === "privat" : w === "pruefen" ? d.status !== "abgelegt" : w === "fehlt" ? d.unvollstaendig || !!d.gehoert_zu : w === "bezahlt" ? !!d.bezahlt_am : w === "offen" ? ["Rechnung", "Mahnung"].includes(d.typ) && !d.bezahlt_am : true),
+  status: (d, w) => (w === "original" ? d.original_noetig : w === "privat" ? d.sichtbarkeit === "privat" : w === "pruefen" ? d.status !== "abgelegt" : w === "fehlt" ? d.unvollstaendig : w === "zusammen" ? verwiesen(d) : w === "bezahlt" ? !!d.bezahlt_am : w === "offen" ? ["Rechnung", "Mahnung"].includes(d.typ) && !d.bezahlt_am : true),
   vertrag: (d, w) => d.vertrag_id === w,
   immobilie: (d, w) => d.immobilien.includes(w),
 };
@@ -64,7 +64,7 @@ export function dokumente(app, _, p) {
     steuer: ["Steuerrelevant", [...einzig((d) => d.steuerjahr).map((j) => [j, steuerText(j)]), ["ja", "Alle Jahre"], ["nein", steuerText()]]],
     typ: ["Typ", paare(TYPEN)],
     jahr: ["Jahr", paare(einzig((d) => d.datum?.slice(0, 4)))],
-    status: ["Status", [["pruefen", "Zu prüfen"], ["fehlt", "Seiten fehlen"], ["bezahlt", "Bezahlt"], ["offen", "Rechnung ohne Valuta"], ["original", "Original aufbewahren"], ["privat", "Nur für mich"]]],
+    status: ["Status", [["pruefen", "Zu prüfen"], ["fehlt", "Seiten fehlen"], ["zusammen", "Zusammenfügen?"], ["bezahlt", "Bezahlt"], ["offen", "Rechnung ohne Valuta"], ["original", "Original aufbewahren"], ["privat", "Nur für mich"]]],
     immobilie: ["Immobilie", S.immobilien.map((x) => [x.id, x.name])],
   };
   // Nur zeigen, was die Liste wirklich einschränkt: Werte ohne Dokument und Filter ohne Wirkung fallen weg

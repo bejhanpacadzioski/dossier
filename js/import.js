@@ -1,6 +1,7 @@
 // Vom Scan zum abgelegten Dokument: trennen, speichern, auslesen, Text abschreiben
 import * as pdf from "./pdf.js";
 import { heute } from "./hilf.js";
+import { verknuepfen } from "./teile.js";
 
 const FENSTER = 40;               // Seiten pro Trenn-Anfrage
 const FENSTER_BYTES = 18e6;
@@ -136,6 +137,7 @@ export async function dokumentAuslesen(app, id, unsicher = [], leer = 0) {
     let d = await daten.holen("dokumente", id);
     if (unsicher.length) d = await daten.aendern("dokumente", id, { unsicher: [...new Set([...d.unsicher, ...unsicher])] });
     app.uebernehmen("dokumente", d);
+    await verknuepfen(app, id).catch((f) => console.warn("Verknüpfen", f));
     app.fristenErsetzen(id, await daten.fristenZu(id));
   } catch (f) {
     await text;

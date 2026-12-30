@@ -105,8 +105,10 @@ export const zugeordnet = (d) => d.personen.length + d.immobilien.length > 0;
 export const steuerText = (jahr) => (jahr ? `Steuerrelevant ${jahr}` : "Nicht steuerrelevant");
 // Jahre zum Auswählen: nächstes Jahr bis neun Jahre zurück, dazu ein bereits gesetztes
 export const steuerWahl = (gesetzt) => [...new Set([gesetzt, ...Array.from({ length: 11 }, (_, i) => new Date().getFullYear() + 1 - i)])].filter(Boolean).sort((a, b) => b - a).map((j) => [String(j), steuerText(j)]);
+// Gehört das Dokument zu einem anderen, das nicht im Papierkorb liegt?
+export const verwiesen = (d) => !!d.gehoert_zu && app.S.dokumente.some((x) => x.id === d.gehoert_zu && !x.geloescht_am);
 // Kategorie, Typ und Steuerjahr als kleine Tags. Mit «ziel» werden sie zu Links, die danach filtern.
-export const tags = (d, ziel) => [["kategorie", d.kategorie], ["typ", d.typ === d.kategorie ? "" : d.typ], ["steuer", d.steuerjahr && String(d.steuerjahr), d.steuerjahr && steuerText(d.steuerjahr)], ["status", (d.unvollstaendig || d.gehoert_zu) && "fehlt", "Seiten fehlen"]].filter(([, w]) => w)
+export const tags = (d, ziel) => [["kategorie", d.kategorie], ["typ", d.typ === d.kategorie ? "" : d.typ], ["steuer", d.steuerjahr && String(d.steuerjahr), d.steuerjahr && steuerText(d.steuerjahr)], ["status", verwiesen(d) ? "zusammen" : d.unvollstaendig && "fehlt", verwiesen(d) ? "Zusammenfügen?" : "Seiten fehlen"]].filter(([, w]) => w)
   .map(([k, w, t = w]) => h(ziel ? "a" : "span", { class: `tag tag-${k}`, href: ziel && ziel({ [k]: w }), title: ziel && `Nur ${t} zeigen` }, t));
 export const dokZeile = (S, d, ausschnitt) => h("a", { class: "dok-zeile", href: `#/dokument/${d.id}` },
   h("span", { class: "dok-titel", title: d.titel }, d.sichtbarkeit === "privat" && icon("schloss", { class: "ic klein" }), d.titel),
