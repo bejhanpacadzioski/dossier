@@ -59,12 +59,12 @@ async function arbeiten(app, a) {
     }
     eintrag ??= await daten.einfuegen("importe", { dateiname: a.name, sha256: sha, seiten: n });
     const auslesen = [];
-    const ablegen = async (seiten, sicher = true) => {
+    const ablegen = async (seiten, sicher = true, leer = 0) => {
       const d = await dokumentAnlegen(app, await pdf.auszug(quelle, seiten), {
         herkunft: a.name, original_ort: a.opt.original_ort || "", sichtbarkeit: a.opt.sichtbarkeit || "familie", seiten: seiten.length,
       });
       a.dokumente.push(d.id); sagen();
-      auslesen.push(dokumentAuslesen(app, d.id, sicher ? [] : ["seiten"]).catch(() => {}).finally(sagen));
+      auslesen.push(dokumentAuslesen(app, d.id, sicher ? [] : ["seiten"], leer).catch(() => {}).finally(sagen));
     };
     const merken = (seite) => daten.aendern("importe", eintrag.id, { naechste_seite: seite });
 
@@ -94,8 +94,8 @@ async function arbeiten(app, a) {
       const doks = r.dokumente.map((d) => ({ ...d, beginn: d.beginn + pos - 1, seiten: d.seiten.map((s) => s + pos - 1) }));
       a.leer = (a.leer || 0) + r.leer.length;
 
-      if (doks[0]?.fortsetzung && offen) { offen.seiten.push(...doks.shift().seiten); }
-      if (offen && (doks.length || ende === n)) { await ablegen(offen.seiten, offen.sicher); offen = null; await merken(doks[0]?.beginn ?? n + 1); }
+      if (doks[0]?.fortsetzung && offen) { const f = doks.shift(); offen.seiten.push(...f.seiten); offen.leer += f.leer; }
+      if (offen && (doks.length || ende === n)) { await ablegen(offen.seiten, offen.sicher, offen.leer); offen = null; await merken(doks[0]?.beginn ?? n + 1); }
       let weiter = ende + 1;
       if (ende < n && doks.length) {
         // Das letzte Dokument könnte weitergehen: allein im Fenster -> offen halten, sonst nächstes Fenster dort beginnen
@@ -104,7 +104,7 @@ async function arbeiten(app, a) {
         else offen = letztes;
       }
       // Nach jedem Dokument den Stand merken, damit nach einem Abbruch nichts doppelt abgelegt wird
-      for (const [i, d] of doks.entries()) { await ablegen(d.seiten, d.sicher); await merken(doks[i + 1]?.beginn ?? weiter); }
+      for (const [i, d] of doks.entries()) { await ablegen(d.seiten, d.sicher, d.leer); await merken(doks[i + 1]?.beginn ?? weiter); }
       pos = weiter;
       await merken(offen ? offen.beginn : pos);
     }
@@ -124,13 +124,14 @@ export async function dokumentAnlegen(app, bytes, werte) {
   return d;
 }
 
-export async function dokumentAuslesen(app, id, unsicher = []) {
+// leer: Anzahl leerer Seiten, die beim Trennen aus dem Dokument entfernt wurden
+export async function dokumentAuslesen(app, id, unsicher = [], leer = 0) {
   const { daten } = app;
   const d0 = app.S.dokumente.find((d) => d.id === id);
   if (d0.status !== "analyse") app.uebernehmen("dokumente", await daten.aendern("dokumente", id, { status: "analyse" }));
   const text = textHolen(app, id).catch((f) => console.warn("Text", f));
   try {
-    await kiSchlange(() => daten.ki("analyse", { dokument_id: id }));
+    await kiSchlange(() => daten.ki("analyse", { dokument_id: id, leer }));
     await text;
     let d = await daten.holen("dokumente", id);
     if (unsicher.length) d = await daten.aendern("dokumente", id, { unsicher: [...new Set([...d.unsicher, ...unsicher])] });
