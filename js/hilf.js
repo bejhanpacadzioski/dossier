@@ -97,6 +97,12 @@ export function speichern(blob, name) {
 }
 
 // ---------------------------------------------------------------- Hinweise und Dialoge
+// Eigene Meldungen sind gewöhnliche «Error» und zum Lesen gedacht. Alles andere (TypeError, DOMException …) ist technisch.
+export function fehlerText(f) {
+  if (f?.constructor === Error) return f.message;
+  console.error(f);
+  return "Das hat nicht geklappt. Versuche es nochmals.";
+}
 export function melden(text, aktion) {
   document.querySelector(".meldung")?.remove();
   const el = h("div", { class: "meldung", role: "status" }, h("span", {}, text),
@@ -116,7 +122,7 @@ export function dialog(titel, inhalt, knoepfe = []) {
     if (knoepfe.length) d.append(h("div", { class: "dialog-fuss" }, knoepfe.map((k) => h("button", {
       class: k.art || "knopf", onclick: async (e) => {
         const b = e.currentTarget; b.disabled = true;
-        try { if (!k.tun) return zu(k.wert); const w = await k.tun(); if (w !== false) zu(w); } catch (f) { melden(f.message); } finally { b.disabled = false; }
+        try { if (!k.tun) return zu(k.wert); const w = await k.tun(); if (w !== false) zu(w); } catch (f) { melden(fehlerText(f)); } finally { b.disabled = false; }
       } }, k.text))));
     document.body.append(d);
     d.showModal();

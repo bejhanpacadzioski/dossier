@@ -64,10 +64,10 @@ export function dokument(app, [id]) {
   const ersetzen = async (neu) => { try { d = await dateiErsetzen(app, d, neu); await dateiZeigen(); } catch (f) { melden(f.message); } };
 
   // ------------------------------------------------------------ Aktionen
-  const herunterladen = () => bytes && speichern(new Blob([bytes], { type: "application/pdf" }), dateiname(d));
+  const herunterladen = () => { if (bytes) { speichern(new Blob([bytes], { type: "application/pdf" }), dateiname(d)); daten.downloadMerken([d.id], "pdf"); } };
   const teilen = async () => {
     const datei = new File([bytes], dateiname(d), { type: "application/pdf" });
-    if (navigator.canShare?.({ files: [datei] })) await navigator.share({ files: [datei], title: d.titel }).catch(() => {}); else herunterladen();
+    if (navigator.canShare?.({ files: [datei] })) await navigator.share({ files: [datei], title: d.titel }).then(() => daten.downloadMerken([d.id], "pdf"), () => {}); else herunterladen();
   };
   const loeschen = async () => {
     const naechstes = pruefen;

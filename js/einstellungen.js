@@ -1,14 +1,14 @@
-import { h, icon, leeren, mz, mb, melden, dialog, fragen, zahl, glatt } from "./hilf.js";
+import { h, icon, leeren, mz, mb, melden, fehlerText, dialog, fragen, zahl, glatt } from "./hilf.js";
 import { kopf, codeFeld, feld, gruppe, wahl, chips, leer, siehtAlles, darfSehen, FARBEN, farbeVon } from "./app.js";
 import { alsZip, ordnerMoeglich, ordnerSichern, gemerkterOrdner } from "./export.js";
 
-const TEILE = [["familie", "Personen"], ["immobilien", "Immobilien"], ["spalten", "Eigene Spalten"], ["kategorien", "Kategorien"], ["sicherung", "Sicherung"], ["konten", "Konten"], ["ki", "KI und Kosten"], ["konto", "Mein Konto"]];
+const TEILE = [["familie", "Personen"], ["immobilien", "Immobilien"], ["spalten", "Eigene Spalten"], ["kategorien", "Kategorien"], ["sicherung", "Sicherung"], ["konten", "Konten"], ["protokoll", "Protokoll"], ["ki", "KI und Kosten"], ["konto", "Mein Konto"]];
 const ROLLE = { admin: "Admin, darf alles", bearbeiter: "Bearbeiten und hinzufügen", leser: "Nur ansehen" };
 const TYP = { text: "Text", zahl: "Zahl", datum: "Datum", janein: "Ja oder Nein", auswahl: "Auswahl" };
 
 export function einstellungen(app, [teil = "familie"]) {
-  const inhalt = { familie, immobilien, spalten, kategorien, sicherung, konten, ki, konto }[teil] ?? familie;
-  const reiter = h("nav", { class: "reiter", "aria-label": "Einstellungen" }, TEILE.map(([k, n]) => h("a", { href: `#/einstellungen/${k}`, "aria-current": k === teil ? "page" : null }, n)));
+  const inhalt = { familie, immobilien, spalten, kategorien, sicherung, konten, protokoll, ki, konto }[teil] ?? familie;
+  const reiter = h("nav", { class: "reiter", "aria-label": "Einstellungen" }, TEILE.filter(([k]) => k !== "protokoll" || app.admin()).map(([k, n]) => h("a", { href: `#/einstellungen/${k}`, "aria-current": k === teil ? "page" : null }, n)));
   requestAnimationFrame(() => { const a = reiter.querySelector("[aria-current]"); if (a) reiter.scrollLeft = a.offsetLeft - reiter.offsetLeft - 60; });
   return h("div", { class: "einstellungen" }, kopf("Einstellungen"), reiter, h("section", {}, inhalt(app)));
 }
@@ -96,7 +96,7 @@ function sicherung(app) {
 
 const kleinMail = (x) => String(x || "").trim().toLowerCase();
 function passwortZeigen(titel, email, passwort) {
-  return dialog(titel, h("div", { class: "formular" }, h("p", {}, "Gib diese Angaben persönlich weiter. Das Passwort wird nur jetzt angezeigt."), h("p", {}, h("b", {}, email), h("br"), h("code", {}, passwort)), h("p", { class: "leise" }, "Nach dem ersten Anmelden unter Einstellungen, Mein Konto ein eigenes Passwort setzen.")), [{ text: "Fertig", art: "knopf knopf-haupt", wert: true }]);
+  return dialog(titel, h("div", { class: "formular" }, h("p", {}, "Gib diese Angaben persönlich weiter. Das Passwort wird nur jetzt angezeigt."), h("p", {}, h("b", {}, email), h("br"), h("code", {}, passwort)), h("p", { class: "leise" }, "Beim ersten Anmelden verlangt Dossier ein eigenes Passwort.")), [{ text: "Fertig", art: "knopf knopf-haupt", wert: true }]);
 }
 // Was ein Konto sieht, in Worten
 const sichtText = (S, m) => {
@@ -135,14 +135,28 @@ function konten(app) {
     catch (f) { melden(f.message); }
     await passwortZeigen("Konto angelegt", e.value, aus.passwort);
   };
+  // Zwei-Faktor und Startpasswort stehen nicht in der Mitgliederliste und kommen darum nach
+  const sicher = new Map(S.mitglieder.map((m) => [m.user_id, h("small", { class: "konto-sicher" })]));
+  if (admin) app.daten.kontenSicherheit().then((l) => l.forEach((z) => {
+    sicher.get(z.user_id)?.replaceChildren(z.zwei_faktor ? "Zwei-Faktor eingeschaltet" : "Ohne Zwei-Faktor", z.startpasswort ? ", Startpasswort noch nicht gewechselt" : "");
+  })).catch((f) => console.warn(f));
   return [h("p", { class: "leise" }, admin ? "Bestimme für jedes Konto, welche Unterlagen es sieht. Ein neues Konto sieht nichts, bis du etwas freigibst. Was als «Nur für mich» markiert ist, sieht nur, wer es hochgeladen hat." : "Ein Admin bestimmt, welche Unterlagen jedes Konto sieht."),
-    h("div", { class: "liste" }, S.mitglieder.map((m) => h("div", { class: "eintrag konto" }, h("span", {}, h("b", {}, m.name || m.email), h("small", {}, m.email)),
+    h("div", { class: "liste" }, S.mitglieder.map((m) => h("div", { class: "eintrag konto" }, h("span", {}, h("b", {}, m.name || m.email), h("small", {}, m.email), admin && sicher.get(m.user_id)),
       admin && m.user_id !== S.ich.id ? h("span", { class: "reihe" }, wahl(Object.entries(ROLLE), m.rolle, async (x) => { try { Object.assign(m, await app.daten.aendern("mitglieder", m.user_id, { rolle: x }, "user_id")); melden("Gespeichert"); app.zeichnen(); } catch (f) { melden(f.message); app.zeichnen(); } }, { "aria-label": `Rechte von ${m.name || m.email}` }),
         h("button", { class: "knopf-text", onclick: async () => { const was = await dialog("Zugang zurücksetzen", h("p", {}, `Das bisherige Passwort von ${m.name || m.email} gilt danach nicht mehr. Bei einem verlorenen Handy setze auch die Zwei-Faktor-Anmeldung zurück.`), [{ text: "Passwort und Zwei-Faktor", wert: "beides" }, { text: "Nur Passwort", art: "knopf knopf-haupt", wert: "passwort" }]); if (was) { try { const r = await app.daten.ki("passwort_neu", { user_id: m.user_id, faktoren: was === "beides" }); await passwortZeigen("Neues Passwort", m.email, r.passwort); } catch (f) { melden(f.message); } } } }, "Zugang"),
         h("button", { class: "knopf-icon", "aria-label": "Konto entfernen", onclick: async () => { if (await fragen("Konto entfernen?", `${m.name || m.email} kann sich danach nicht mehr anmelden. Die gemeinsamen Dokumente bleiben.`, "Entfernen", true)) { try { await app.daten.ki("konto_entfernen", { user_id: m.user_id }); await app.neuLaden(); app.zeichnen(); } catch (f) { melden(f.message); } } } }, icon("korb"))) : h("span", { class: "leise" }, ROLLE[m.rolle]),
       admin && m.rolle !== "admin" ? h("button", { class: "freigabe", onclick: async () => { if (await freigeben(app, m)) app.zeichnen(); } }, icon("schloss", { class: "ic klein" }), h("span", {}, sichtText(S, m)), h("b", {}, "Ändern"))
         : h("span", { class: "freigabe" }, icon("schloss", { class: "ic klein" }), h("span", {}, sichtText(S, m)))))),
     admin && h("button", { class: "knopf", onclick: neu }, icon("plus"), "Konto anlegen")];
+}
+const AKTION = { freigabe: "Freigabe geändert", rechte: "Rechte geändert", papierkorb: "In den Papierkorb gelegt", wiederhergestellt: "Aus dem Papierkorb geholt", geloescht: "Endgültig gelöscht", download: "Heruntergeladen", konto_angelegt: "Konto angelegt", konto_entfernt: "Konto entfernt", zugang: "Zugang zurückgesetzt" };
+function protokoll(app) {
+  if (!app.admin()) return h("p", { class: "leise" }, "Das Protokoll sehen nur Admins.");
+  const liste = h("div", {}, h("p", { class: "leise" }, "Wird geladen"));
+  const wann = (z) => new Date(z).toLocaleString("de-CH", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  app.daten.protokoll().then((l) => leeren(liste, l.length ? h("div", { class: "liste" }, l.map((z) => h("div", { class: "eintrag" }, h("span", {}, h("b", {}, AKTION[z.aktion] ?? z.aktion), h("small", {}, z.ziel), h("small", {}, `${z.konto}, ${wann(z.zeit)}`)))))
+    : h("p", {}, "Noch keine Einträge."))).catch((f) => leeren(liste, h("p", { class: "fehler" }, fehlerText(f))));
+  return [h("p", { class: "leise" }, "Die letzten 200 Freigaben, Löschungen, Downloads und Änderungen an Konten. Das blosse Ansehen eines Dokuments steht nicht hier. Titel von «Nur für mich» bleiben verborgen."), liste];
 }
 function ki(app) {
   const { S } = app, summe = S.nutzung.reduce((s, x) => s + Number(x.kosten_usd), 0), admin = app.admin(), stand = h("p", { class: "leise" }, "Verbindung wird geprüft");
@@ -189,7 +203,7 @@ function konto(app) {
     h("form", { class: "formular", onsubmit: async (e) => { e.preventDefault(); if (a.value.length < 10) return melden("Nimm mindestens 10 Zeichen."); if (a.value !== b.value) return melden("Die beiden Passwörter sind verschieden."); try { await app.daten.passwort(a.value); a.value = b.value = ""; melden("Passwort geändert. Andere Geräte sind abgemeldet."); } catch (f) { melden(f.message); } } },
       h("input", { type: "email", autocomplete: "username", value: app.S.ich.email, hidden: true }), feld("Neues Passwort", a), feld("Nochmals", b), h("button", { class: "knopf" }, "Passwort ändern")),
     h("h2", {}, "Zwei-Faktor-Anmeldung"), zweiFaktor(app),
-    h("h2", {}, "Abmelden"), h("p", { class: "leise" }, "Gerät verloren oder verkauft? Melde von hier aus alle anderen Geräte ab. Das gilt spätestens nach einer Stunde."),
+    h("h2", {}, "Abmelden"), h("p", { class: "leise" }, "Gerät verloren oder verkauft? Melde von hier aus alle anderen Geräte ab. Das gilt sofort. Nach 30 Tagen musst du dich auf jedem Gerät neu anmelden."),
     h("div", { class: "reihe" }, h("button", { class: "knopf", onclick: async () => { try { await app.daten.abmelden(); } catch { /* ohne Netz trotzdem weiter */ } location.hash = ""; location.reload(); } }, "Abmelden"),
       h("button", { class: "knopf", onclick: async () => { try { await app.daten.abmelden("others"); melden("Alle anderen Geräte sind abgemeldet"); } catch (f) { melden(f.message); } } }, "Andere Geräte abmelden"))];
 }

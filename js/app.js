@@ -1,5 +1,5 @@
 // Dossier: Zustand, Navigation, Start
-import { h, icon, leeren, melden, heute, plusMonate, mz } from "./hilf.js";
+import { h, icon, leeren, melden, heute, plusMonate, mz, fehlerText } from "./hilf.js";
 import * as einlesen from "./import.js";
 import { uebersicht, fragen as frageAnsicht } from "./uebersicht.js";
 import { dokumente } from "./dokumente.js";
@@ -147,7 +147,7 @@ function zeichnen() {
   const machen = SEITEN[seite] ?? uebersicht;
   aktuell?.verlassen?.();
   try { aktuell = machen(app, rest, new URLSearchParams(frage)); }
-  catch (f) { console.error(f); aktuell = leer("Diese Seite lässt sich nicht anzeigen", f.message, h("a", { class: "knopf", href: "#/" }, "Zur Übersicht")); }
+  catch (f) { console.error(f); aktuell = leer("Diese Seite lässt sich nicht anzeigen", fehlerText(f), h("a", { class: "knopf", href: "#/" }, "Zur Übersicht")); }
   leeren(inhalt, aktuell);
   inhalt.dataset.seite = seite || "start";
   navZeichnen();
@@ -178,17 +178,20 @@ function huelle() {
 
 async function neuLaden() {
   const ich = app.S?.ich ?? (await app.daten.sitzung());
-  app.S = { ich, ...(await app.daten.laden()) };
+  const neu = await app.daten.laden();
+  // Mitten in der Arbeit abgemeldet oder abgelaufen: neu starten, dann erscheint die Anmeldung
+  if (app.S?.haushalt && !neu.haushalt) { location.reload(); throw new Error("Deine Anmeldung ist abgelaufen."); }
+  app.S = { ich, ...neu };
 }
 app.neuLaden = neuLaden;
 
 // ---------------------------------------------------------------- Anmeldung
-function anmeldung() {
-  const fehler = h("p", { class: "fehler", role: "alert" });
+function anmeldung(hinweis = "") {
+  const fehler = h("p", { class: "fehler", role: "alert" }, hinweis);
   const f = h("form", { class: "anmeldung", onsubmit: async (e) => {
     e.preventDefault();
     const b = f.querySelector("button"); b.disabled = true; fehler.textContent = "";
-    try { await app.daten.anmelden(f.email.value.trim(), f.passwort.value); await losgehts(true); }
+    try { await app.daten.anmelden(f.email.value.trim(), f.passwort.value); await losgehts(); }
     catch (x) { fehler.textContent = x.message; b.disabled = false; }
   } }, h("div", { class: "marke-app" }, h("b", {}, "Dossier")), feld("E-Mail", h("input", { name: "email", type: "email", autocomplete: "username", required: true })),
     feld("Passwort", h("input", { name: "passwort", type: "password", autocomplete: "current-password", required: true })), fehler, h("button", { class: "knopf knopf-haupt" }, "Anmelden"));
@@ -204,19 +207,41 @@ function codeFrage() {
     try { await app.daten.codePruefen(code.value.replace(/\D/g, "")); await losgehts(); }
     catch (x) { fehler.textContent = x.message; knopf.disabled = false; code.select(); }
   } }, h("div", { class: "marke-app" }, h("b", {}, "Dossier")), feld("Code aus der Authenticator-App", code), fehler, knopf,
-    h("button", { type: "button", class: "knopf-text", onclick: async () => { try { await app.daten.abmelden(); } catch { /* trotzdem weiter */ } location.reload(); } }, "Mit anderem Konto anmelden"),
+    anderesKonto(),
     h("p", { class: "leise" }, "Gerät verloren? Ein anderer Admin kann dein Konto unter Einstellungen, Konten zurücksetzen.")));
   code.focus();
 }
 export const codeFeld = () => h("input", { name: "code", inputmode: "numeric", autocomplete: "one-time-code", pattern: "[0-9 ]{6,7}", maxlength: "7", required: true, class: "code-feld", title: "Sechs Ziffern" });
 
-async function losgehts(frisch) {
-  if (await app.daten.codeNoetig(frisch)) return codeFrage();
+const anderesKonto = () => h("button", { type: "button", class: "knopf-text", onclick: async () => { try { await app.daten.abmelden(); } catch { /* trotzdem weiter */ } location.reload(); } }, "Mit anderem Konto anmelden");
+
+// Das Startpasswort kennt auch der Admin. Darum gibt die Datenbank erst etwas frei, wenn es gewechselt ist.
+function neuesPasswort() {
+  const fehler = h("p", { class: "fehler", role: "alert" }), knopf = h("button", { class: "knopf knopf-haupt" }, "Passwort speichern");
+  const eingabe = (name) => h("input", { name, type: "password", autocomplete: "new-password", required: true, minlength: "10" });
+  const a = eingabe("neu"), b = eingabe("nochmals");
+  leeren(document.body, h("form", { class: "anmeldung", onsubmit: async (e) => {
+    e.preventDefault(); fehler.textContent = "";
+    if (a.value !== b.value) { fehler.textContent = "Die beiden Passwörter sind verschieden."; return; }
+    knopf.disabled = true;
+    try { await app.daten.passwort(a.value); await losgehts(); }
+    catch (x) { fehler.textContent = fehlerText(x); knopf.disabled = false; }
+  } }, h("div", { class: "marke-app" }, h("b", {}, "Dossier")), h("p", {}, "Setze zuerst ein eigenes Passwort. Das Startpasswort gilt danach nicht mehr."),
+    feld("Neues Passwort", a, { hilfe: "Mindestens 10 Zeichen" }), feld("Nochmals", b), fehler, knopf, anderesKonto()));
+  a.focus();
+}
+
+async function losgehts() {
+  const stand = await app.daten.sitzungPruefen();
+  if (stand === "abgelaufen") {
+    try { await app.daten.abmelden(); } catch { /* auf dem Server ist sie schon beendet */ }
+    return anmeldung("Deine Anmeldung ist abgelaufen. Melde dich neu an.");
+  }
+  if (stand === "code") return codeFrage();
+  if (stand === "startpasswort") return neuesPasswort();
   leeren(document.body, h("p", { class: "start-laden" }, "Dossier wird geöffnet"));
   await neuLaden();
   if (!app.S.haushalt) {
-    // Auf einem anderen Gerät wurde inzwischen der zweite Faktor eingeschaltet
-    if (await app.daten.codeNoetig(true)) return codeFrage();
     try { await app.daten.einrichten("Familie"); await neuLaden(); }
     catch (f) {
       leeren(document.body, h("div", { class: "anmeldung" }, leer("Kein Zugriff", f.message, h("button", { class: "knopf", onclick: async () => { await app.daten.abmelden(); location.reload(); } }, "Abmelden"))));
@@ -254,7 +279,7 @@ export async function endgueltigLoeschen(d) {
     if (await app.daten.sitzung()) await losgehts(); else anmeldung();
   } catch (f) {
     console.error(f);
-    leeren(document.body, h("div", { class: "anmeldung" }, leer("Dossier lässt sich nicht öffnen", f.message, h("button", { class: "knopf knopf-haupt", onclick: () => location.reload() }, "Nochmals versuchen"))));
+    leeren(document.body, h("div", { class: "anmeldung" }, leer("Dossier lässt sich nicht öffnen", fehlerText(f), h("button", { class: "knopf knopf-haupt", onclick: () => location.reload() }, "Nochmals versuchen"))));
   }
 })();
 if (location.hostname === "localhost") window.__app = app;

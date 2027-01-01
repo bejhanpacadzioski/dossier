@@ -1,5 +1,5 @@
 // Export als ZIP und Abgleich mit einem Ordner (z. B. im lokalen OneDrive)
-import { h, dialog, melden, speichern, dateiname, dateiteil, heute, mz, zahl } from "./hilf.js";
+import { h, dialog, melden, fehlerText, speichern, dateiname, dateiteil, heute, mz, zahl } from "./hilf.js";
 import { spaltenDef } from "./dokumente.js";
 
 // Personen/Lea/Versicherung/2026/2026-03-12_Nordwind_Police.pdf
@@ -46,9 +46,10 @@ export async function alsZip(app, liste, name) {
     if (fehler) throw fehler;
     f.zu();
     speichern(new Blob(teile, { type: "application/zip" }), `${name}_${heute()}.zip`);
+    app.daten.downloadMerken(l.map((d) => d.id), "zip");
     if (window.DOSSIER?.vorschau) return;
     melden(fehlt.length ? `${mz(fehlt.length, "Datei fehlt", "Dateien fehlen")} im Export: ${fehlt.slice(0, 3).join(", ")}` : `${mz(l.length, "Dokument", "Dokumente")} exportiert`);
-  } catch (x) { f.zu(); melden(x.message); }
+  } catch (x) { f.zu(); melden(fehlerText(x)); }
 }
 
 // ---------------------------------------------------------------- Ordner-Abgleich
@@ -71,7 +72,7 @@ async function schreiben(wurzel, pfad, inhalt) {
 export async function abgleichen(app, wurzel, melde = () => {}) {
   let stand = {};
   try { stand = JSON.parse(await (await (await wurzel.getFileHandle("dossier-stand.json")).getFile()).text()); } catch { /* erster Lauf */ }
-  const l = app.aktive().filter((d) => d.status !== "analyse"), pf = pfade(app.S, l), neu = {}; let n = 0, geschrieben = 0;
+  const l = app.aktive().filter((d) => d.status !== "analyse"), pf = pfade(app.S, l), neu = {}, geholt = []; let n = 0;
   const weg = async (pfad, retten) => {
     try {
       const teile = pfad.split("/"), o = await unterordner(wurzel, teile.slice(0, -1));
@@ -84,7 +85,7 @@ export async function abgleichen(app, wurzel, melde = () => {}) {
     const pfad = pf.get(d.id), marke = `${d.bytes}-${d.seiten}`, alt = stand[d.id];
     let da = alt?.pfad === pfad && alt.marke === marke;
     if (da) { try { const t = pfad.split("/"); await (await unterordner(wurzel, t.slice(0, -1))).getFileHandle(t.at(-1)); } catch { da = false; } }
-    if (!da) { await schreiben(wurzel, pfad, await app.daten.dateiLaden(d.datei_pfad)); geschrieben++; if (alt && alt.pfad !== pfad && !ziele.has(alt.pfad)) await weg(alt.pfad, false); }
+    if (!da) { await schreiben(wurzel, pfad, await app.daten.dateiLaden(d.datei_pfad)); geholt.push(d.id); if (alt && alt.pfad !== pfad && !ziele.has(alt.pfad)) await weg(alt.pfad, false); }
     neu[d.id] = { pfad, marke };
     melde(++n, l.length);
   }
@@ -93,7 +94,8 @@ export async function abgleichen(app, wurzel, melde = () => {}) {
   const { ich, nutzung, ...sicherung } = app.S;
   await schreiben(wurzel, "dossier-daten.json", JSON.stringify(sicherung, null, 1));
   await schreiben(wurzel, "dossier-stand.json", JSON.stringify(neu));
-  return { gesamt: l.length, geschrieben };
+  if (geholt.length) app.daten.downloadMerken(geholt, "ordner");
+  return { gesamt: l.length, geschrieben: geholt.length };
 }
 
 export async function ordnerSichern(app, neuWaehlen) {
@@ -102,5 +104,5 @@ export async function ordnerSichern(app, neuWaehlen) {
   if (!o) { try { o = await window.showDirectoryPicker({ mode: "readwrite", id: "dossier" }); } catch { return null; } await speicher("readwrite", (s) => s.put(o, "ordner")).catch(() => {}); }
   const f = fortschritt("Ordner wird abgeglichen");
   try { const r = await abgleichen(app, o, (n, von) => { if (f.abgebrochen()) throw new Error("Abgleich abgebrochen. Beim nächsten Mal geht es weiter."); f.setze(n, von); }); f.zu(); melden(`${mz(r.geschrieben, "Dokument", "Dokumente")} neu gesichert, ${r.gesamt} insgesamt in «${o.name}»`); return { name: o.name, ...r }; }
-  catch (x) { f.zu(); melden(x.message); return null; }
+  catch (x) { f.zu(); melden(fehlerText(x)); return null; }
 }

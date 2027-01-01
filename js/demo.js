@@ -124,7 +124,14 @@ export function demoDaten() {
     demo: true,
     async sitzung() { return ich; },
     async abmelden() {}, async passwort() {}, async einrichten() {},
-    async codeNoetig() { return false; }, async faktoren() { return []; }, async faktorNeu() { throw new Error("In der Demo gibt es keine Anmeldung."); },
+    async sitzungPruefen() { return "gut"; }, async downloadMerken() {},
+    async kontenSicherheit() { return t.mitglieder.map((m) => ({ user_id: m.user_id, zwei_faktor: m.rolle === "admin", startpasswort: m.rolle !== "admin" })); },
+    async protokoll() {
+      const vor = (std) => new Date(Date.now() - std * 36e5).toISOString();
+      return [["Lea", "download", "24 Dokumente als ZIP", 3], ["Lea", "freigabe", "Ursula sieht Ursula, Lindenweg", 28], ["Lea", "konto_angelegt", "Ursula", 28.1], ["Lea", "papierkorb", "Dokument «Werbung Küchenbau»", 75]]
+        .map(([konto, aktion, ziel, std], i) => ({ id: 9 - i, konto, aktion, ziel, zeit: vor(std) }));
+    },
+    async faktoren() { return []; }, async faktorNeu() { throw new Error("In der Demo gibt es keine Anmeldung."); },
     async laden() {
       return kopie({ haushalt: t.haushalte[0], mitglieder: t.mitglieder, personen: t.personen, immobilien: t.immobilien, spalten: t.spalten, vertraege: t.vertraege, dokumente: t.dokumente, fristen: t.fristen, ansichten: t.ansichten, nutzung: [{ kosten_usd: 1.84, aktion: "auslesen" }] });
     },

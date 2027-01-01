@@ -12,11 +12,17 @@ const deutsch = (f) => {
   if (/mfa.*(not_enabled|disabled)|mfa enroll.*disabled/i.test(`${f?.code} ${t}`)) return "Die Zwei-Faktor-Anmeldung ist in Supabase ausgeschaltet (Authentication, Multi-Factor).";
   if (f?.code === "insufficient_aal" || /AAL2/i.test(t)) return "Dafür brauchst du den Code aus deiner Authenticator-App. Melde dich neu an.";
   if (/rate limit/i.test(t) || f?.status === 429) return "Zu viele Versuche. Warte eine Minute.";
+  if (f?.code === "same_password") return "Das ist das bisherige Passwort. Wähle ein anderes.";
+  if (f?.code === "weak_password" && !/at least/i.test(t)) return "Dieses Passwort ist zu einfach. Wähle ein anderes.";
+  if (["session_not_found", "session_expired", "refresh_token_not_found", "PGRST301", "PGRST303"].includes(f?.code) || /session missing|jwt expired/i.test(t)) return "Deine Anmeldung ist abgelaufen. Lade die Seite neu und melde dich an.";
   if (/Failed to fetch|NetworkError|Load failed/i.test(t)) return "Keine Verbindung. Prüfe das Internet und versuche es nochmals.";
   if (/row-level security|permission denied/i.test(t)) return "Dafür hat dein Konto keine Berechtigung.";
   if (/at least (\d+) characters/i.test(t)) return `Das Passwort braucht mindestens ${/at least (\d+)/i.exec(t)[1]} Zeichen.`;
   if (/exceeded the maximum allowed size|too large/i.test(t)) return "Die Datei ist zu gross (höchstens 50 MB pro Dokument).";
-  return t;
+  if (/object not found/i.test(t)) return "Die Datei wurde nicht gefunden.";
+  if (f?.code === "P0001") return t; // eigene Meldungen aus der Datenbank
+  console.error(f);
+  return "Das hat nicht geklappt. Versuche es nochmals.";
 };
 const pruefe = ({ data, error }) => { if (error) throw new Error(deutsch(error)); return data; };
 
@@ -39,13 +45,12 @@ export function supabaseDaten() {
     async anmelden(email, passwort) { return pruefe(await sb.auth.signInWithPassword({ email, password: passwort })).user; },
     async abmelden(wo = "local") { pruefe({ error: null, ...(await sb.auth.signOut({ scope: wo })) }); },
     async passwort(neu) { pruefe(await sb.auth.updateUser({ password: neu })); await sb.auth.signOut({ scope: "others" }); },
-    // Zwei-Faktor: «frisch» fragt den Server statt die gespeicherte Sitzung
-    async codeNoetig(frisch) {
-      const { data } = await sb.auth.getSession();
-      if (!data.session) return false;
-      const a = pruefe(await sb.auth.mfa.getAuthenticatorAssuranceLevel(frisch ? data.session.access_token : undefined));
-      return a.nextLevel === "aal2" && a.currentLevel !== "aal2";
-    },
+    // Was fehlt noch? «gut», «code», «startpasswort» oder «abgelaufen». Die Datenbank entscheidet.
+    async sitzungPruefen() { return pruefe(await sb.rpc("sitzung_pruefen")); },
+    async kontenSicherheit() { return pruefe(await sb.rpc("konten_sicherheit")); },
+    async protokoll() { return pruefe(await sb.from("protokoll").select("*").order("id", { ascending: false }).limit(200)); },
+    // Ein fehlender Eintrag im Protokoll soll den Download nicht verhindern
+    async downloadMerken(ids, art) { const { error } = await sb.rpc("download_merken", { ids, art }); if (error) console.warn("Protokoll", error); },
     async faktoren() { return pruefe(await sb.auth.mfa.listFactors()).totp; },
     async faktorNeu() {
       const { all } = pruefe(await sb.auth.mfa.listFactors());
